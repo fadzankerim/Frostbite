@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { displayName, useLogout, useMe, type User } from '../api/auth';
 import { useSelection } from '../api/hiker';
 import { BadgeNotifier } from './Badges';
-import { SessionIndicator } from './SessionIndicator';
+import { SessionWatcher } from './SessionWatcher';
 import { ThemeToggle } from './ThemeToggle';
 import './layout.css';
 
@@ -134,7 +134,7 @@ function Header() {
           <div className="nav-group">
             {user ? (
               <>
-                <SessionIndicator />
+                <SessionWatcher />
                 <UserMenu user={user} onLogout={onLogout} pending={logout.isPending} />
               </>
             ) : (

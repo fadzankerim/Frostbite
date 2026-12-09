@@ -115,7 +115,7 @@ LOCKOUT_MAX_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
 
 # --- Sesije i kolačići -----------------------------------------------------
-SESSION_COOKIE_AGE = 30 * 60            # 30 minuta neaktivnosti
+SESSION_COOKIE_AGE = 60 * 60            # 1 sat neaktivnosti
 SESSION_SAVE_EVERY_REQUEST = True       # svaki zahtjev produžava sesiju
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_HTTPONLY = True
