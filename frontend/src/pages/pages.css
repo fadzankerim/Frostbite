@@ -293,6 +293,7 @@ select.input { appearance: none; padding-right: 32px; background-color: var(--su
 
 /* --- Planinar: prijave, članstva, odabir, profil -------------------------------- */
 .reg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.invite-block { margin-bottom: 28px; }
 .reg-list-quiet .reg-row { opacity: 0.75; }
 .reg-row {
   display: grid; grid-template-columns: 96px 1fr auto; gap: 16px; align-items: center;

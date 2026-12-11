@@ -37,6 +37,7 @@ export type ManageTour = TourRow & {
   assignable: { id: number; name: string }[];
 };
 export type ClubGuideRow = { id: number; name: string; licenseNumber: string; since: string };
+export type GuideInvitationRow = { id: number; email: string; licenseNumber: string; createdAt: string; expiresAt: string };
 export type MemberRow = { id: number; name: string; createdAt: string; validUntil: string | null };
 export type ClubProfile = { name: string; city: string; description: string; email: string; phone: string };
 
@@ -64,7 +65,7 @@ export const useManageTour = (clubId: number, tourId: number | null) =>
   });
 
 export const useClubGuides = (clubId: number) =>
-  useQuery({ queryKey: k(clubId, 'guides'), queryFn: () => api.get<{ results: ClubGuideRow[] }>(`${base(clubId)}/guides/`).then((r) => r.results) });
+  useQuery({ queryKey: k(clubId, 'guides'), queryFn: () => api.get<{ results: ClubGuideRow[]; invitations: GuideInvitationRow[] }>(`${base(clubId)}/guides/`) });
 
 export const useMembers = (clubId: number) =>
   useQuery({ queryKey: k(clubId, 'members'), queryFn: () => api.get<{ pending: MemberRow[]; active: MemberRow[] }>(`${base(clubId)}/members/`) });
@@ -97,6 +98,8 @@ export const useDecideGuide = (clubId: number, tourId: number) =>
     api.post<{ detail: string }>(`${base(clubId)}/tours/${tourId}/guides/${appId}/decide/`, { decision }));
 export const useAddGuide = (clubId: number) =>
   useManageMutation(clubId, (d: { email: string; licenseNumber: string }) => api.post<{ detail: string }>(`${base(clubId)}/guides/`, d));
+export const useCancelInvitation = (clubId: number) =>
+  useManageMutation(clubId, (id: number) => api.post<{ detail: string }>(`${base(clubId)}/guides/invitations/${id}/cancel/`));
 export const useRemoveGuide = (clubId: number) =>
   useManageMutation(clubId, (id: number) => api.post<{ detail: string }>(`${base(clubId)}/guides/${id}/remove/`));
 export const useDecideMember = (clubId: number) =>

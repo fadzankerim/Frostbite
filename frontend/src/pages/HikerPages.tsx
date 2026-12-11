@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { useMe } from '../api/auth';
 import { ApiError } from '../api/client';
 import {
-  useCancelRegistration, useMyMemberships, useMyRegistrations, useSelection, useSelectionConfirm,
+  useAnswerGuideInvitation, useCancelRegistration, useMyGuideInvitations, useMyMemberships, useMyRegistrations, useSelection, useSelectionConfirm,
   useSelectionRemove, type ConfirmResult, type Registration,
 } from '../api/hiker';
 import { Confetti } from '../components/Confetti';
@@ -90,6 +90,40 @@ export function MyRegistrationsPage() {
   );
 }
 
+// --- Pozivnice za vodiča ------------------------------------------------------------
+function GuideInvitations() {
+  const items = useMyGuideInvitations();
+  const answer = useAnswerGuideInvitation();
+  if (!items.data?.length && !answer.isSuccess && !answer.isError) return null;
+  return (
+    <section className="invite-block">
+      <h2 className="section-title">Pozivnice za vodiča</h2>
+      {answer.isSuccess && <Notice kind="ok">{answer.data.detail}</Notice>}
+      {answer.error instanceof ApiError && <Notice kind="error">{answer.error.detail}</Notice>}
+      {!!items.data?.length && (
+        <ul className="reg-list">
+          {items.data.map((i) => (
+            <li key={i.id} className="reg-row">
+              <div className="reg-art"><SceneArt seed={i.club.id} variant="club" /></div>
+              <div className="reg-main">
+                <span className="label-mono">{i.club.city}</span>
+                <span className="row-title">{i.club.name}</span>
+                <span className="muted reg-meta">
+                  Društvo vas poziva da budete vodič{i.licenseNumber && ` (licenca ${i.licenseNumber})`}. Važi do {formatLong(i.expiresAt)}.
+                </span>
+              </div>
+              <div className="reg-side confirm-inline">
+                <button type="button" className="btn btn-sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: i.id, answer: 'accept' })}>Prihvati</button>
+                <button type="button" className="btn btn-sm btn-ghost" disabled={answer.isPending} onClick={() => answer.mutate({ id: i.id, answer: 'decline' })}>Odbij</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // --- Moja članstva -------------------------------------------------------------------
 export function MyMembershipsPage() {
   const items = useMyMemberships();
@@ -99,6 +133,7 @@ export function MyMembershipsPage() {
     <section className="container page">
       <span className="label-mono">Planinar · Društva</span>
       <h1 className="page-title">Moja članstva</h1>
+      <GuideInvitations />
       {items.data.length === 0 ? (
         <Empty text="Još niste član nijednog društva." cta={{ to: '/drustva', label: 'Pregledaj društva' }} />
       ) : (

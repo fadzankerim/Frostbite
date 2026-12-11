@@ -18,13 +18,14 @@ from audit.log import audit
 from badges import rules as badge_events
 from badges.rules import club_admin_users
 from badges.services import notify as notify_badges
+from clubs.guides import is_admin_of
 from clubs.models import ClubGuide, ClubMembership
 from tours.models import Tour, TourGuide, TourRegistration
 
 from .charts import MONTHS, last_months
 
 EDITABLE = [Tour.Status.DRAFT, Tour.Status.PUBLISHED, Tour.Status.CLOSED]
-ADD_GUIDE_MSG = 'Ako postoji aktivan nalog planinara sa tim emailom, dodan je kao vodič.'
+ADD_GUIDE_MSG = 'Pozivnica je zabilježena. Osoba postaje vodič kada je prihvati u svom profilu.'
 
 TRANSITIONS = {
     # akcija: (dozvoljeni početni statusi, novi status, audit akcija, poruka)
@@ -112,27 +113,14 @@ def tours_overview(club):
 
 # --- F21 profil ----------------------------------------------------------------
 def save_profile(request, club, form):
-    form.save()
+    # Samo polja forme, da se ne prepiše status koji je sistemski admin u međuvremenu promijenio.
+    form.instance.save(update_fields=form.Meta.fields)
     audit(request, 'DRUSTVO_IZMJENA', 'club', club.pk)
 
 
 # --- F22 vodiči društva ------------------------------------------------------------
 def club_guides(club):
     return ClubGuide.objects.filter(club=club, is_active=True).select_related('user').order_by('user__last_name')
-
-
-def add_guide(request, club, email, license_number):
-    """Dodaje aktivnog planinara kao vodiča. Pozivalac uvijek prikazuje ADD_GUIDE_MSG
-    (isti ishod bez obzira da li nalog postoji - bez otkrivanja naloga)."""
-    user = User.objects.filter(email=email, is_active=True, is_system_admin=False).first()
-    if not user:
-        return
-    g, created = ClubGuide.objects.get_or_create(club=club, user=user, defaults={'license_number': license_number})
-    if not created:
-        g.is_active = True
-        g.license_number = license_number or g.license_number
-        g.save(update_fields=['is_active', 'license_number'])
-    audit(request, 'VODIC_DODAN', 'club_guide', g.pk, details=f'drustvo={club.pk}')
 
 
 def remove_guide(request, club, pk):
@@ -202,6 +190,7 @@ def tour_detail(club, pk):
     assignable = []
     if tour.status in EDITABLE and tour.start_at > timezone.now():
         assignable = (ClubGuide.objects.filter(club=club, is_active=True).exclude(user_id__in=approved_ids)
+                      .exclude(user__admin_of__club=club)
                       .exclude(user_id__in=participant_ids).select_related('user').order_by('user__last_name'))
     return tour, regs, apps, assignable
 
@@ -216,6 +205,8 @@ def assign_guide(request, club, pk, guide_pk):
         guide = ClubGuide.objects.filter(club=club, is_active=True, pk=guide_pk).first()
         if guide is None:
             raise Http404
+        if is_admin_of(club, guide.user):
+            raise ClubError('Admin društva ne može biti vodič ture svog društva.')
         if TourRegistration.objects.filter(tour=tour, user=guide.user).exclude(
                 status=TourRegistration.Status.CANCELLED).exists():
             raise ClubError('Vodič je prijavljen kao učesnik ove ture.')
@@ -233,6 +224,8 @@ def decide_guide(request, club, pk, app_pk, decision):
     if decision == 'approve':
         if not ClubGuide.objects.filter(club=club, user=app.user, is_active=True).exists():
             raise ClubError('Korisnik više nije aktivan vodič društva.')
+        if is_admin_of(club, app.user):
+            raise ClubError('Admin društva ne može biti vodič ture svog društva.')
         if TourRegistration.objects.filter(tour=tour, user=app.user).exclude(
                 status=TourRegistration.Status.CANCELLED).exists():
             raise ClubError('Vodič je prijavljen kao učesnik ove ture.')

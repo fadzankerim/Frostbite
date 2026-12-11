@@ -10,6 +10,8 @@ urlpatterns = [
     path('<int:club_pk>/profile/', api.ProfileView.as_view(), name='profile'),
     path('<int:club_pk>/guides/', api.GuidesView.as_view(), name='guides'),
     path('<int:club_pk>/guides/<int:pk>/remove/', api.GuideRemoveView.as_view(), name='guide_remove'),
+    path('<int:club_pk>/guides/invitations/<int:pk>/cancel/', api.GuideInvitationCancelView.as_view(),
+         name='invitation_cancel'),
     path('<int:club_pk>/tours/', api.ToursView.as_view(), name='tours'),
     path('<int:club_pk>/tours/<int:pk>/', api.TourView.as_view(), name='tour'),
     path('<int:club_pk>/tours/<int:pk>/transition/', api.TourTransitionView.as_view(), name='transition'),

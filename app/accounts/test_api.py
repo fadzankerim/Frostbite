@@ -15,7 +15,7 @@ from audit.models import AuditLog
 from clubs.models import Club
 
 from .forms import GENERIC_LOGIN_ERROR
-from .models import User
+from .models import TrustedDevice, User
 from .services import REGISTER_DONE_MSG
 
 PW = 'Snijeg-Na-Bjelasnici-42'
@@ -178,6 +178,86 @@ class LoginApiTests(ApiClientMixin, TestCase):
         u.set_password('Novo-Ljeto-Na-Prenju-77')
         u.save()
         self.assertFalse(self.me()['authenticated'])
+
+
+class DeviceCookieTests(ApiClientMixin, TestCase):
+    """F3: anonimni napadač ne može vlasnika držati zaključanim - prepoznat uređaj ima svoj brojač."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = User.objects.create_user('vodic@primjer.ba', PW, first_name='Vedo', last_name='Vodić')
+
+    def attacker_locks_account(self):
+        attacker = Client(enforce_csrf_checks=True)
+        token = attacker.get(reverse('api_auth:csrf')).json()['csrfToken']
+        for _ in range(5):
+            attacker.post(reverse('api_auth:login'), json.dumps({'email': 'vodic@primjer.ba', 'password': 'pogresna-lozinka-123'}),
+                          content_type='application/json', headers={'X-CSRFToken': token})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_locked())
+
+    def test_login_sets_httponly_device_cookie_and_stores_only_hash(self):
+        r = self.login()
+        cookie = r.cookies['fbdevice']
+        self.assertTrue(cookie['httponly'])
+        self.assertEqual(cookie['samesite'], 'Strict')
+        dev = TrustedDevice.objects.get(user=self.user)
+        self.assertNotEqual(dev.token_hash, cookie.value)
+
+    @override_settings(LOCKOUT_MAX_ATTEMPTS=5, LOCKOUT_MINUTES=15)
+    def test_known_device_ignores_account_lockout(self):
+        self.login()
+        self.post('api_auth:logout')
+        self.attacker_locks_account()
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(TrustedDevice.objects.filter(user=self.user).count(), 1)   # isti uređaj, bez novog
+
+    @override_settings(LOCKOUT_MAX_ATTEMPTS=5, LOCKOUT_MINUTES=15)
+    def test_known_device_has_its_own_lockout(self):
+        self.login()
+        self.post('api_auth:logout')
+        for _ in range(5):
+            self.login('pogresna-lozinka-123')
+        self.assertEqual(self.login().json(), {'detail': GENERIC_LOGIN_ERROR})
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_locked())          # nalog nije zaključan za ostale uređaje
+
+    def test_cookie_of_other_user_does_not_help(self):
+        User.objects.create_user('drugi@primjer.ba', PW, first_name='D', last_name='D')
+        self.login(email='drugi@primjer.ba')
+        self.post('api_auth:logout')
+        self.attacker_locks_account()
+        self.assertEqual(self.login().json(), {'detail': GENERIC_LOGIN_ERROR})
+
+    def test_blocked_user_with_device_cannot_login(self):
+        self.login()
+        self.post('api_auth:logout')
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        self.assertEqual(self.login().json(), {'detail': GENERIC_LOGIN_ERROR})
+
+    def test_unlock_command(self):
+        self.attacker_locks_account()
+        call_command('unlock_account', 'VODIC@primjer.ba', stdout=io.StringIO())
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_locked())
+        self.assertTrue(AuditLog.objects.filter(action='NALOG_OTKLJUCAN', user=self.user).exists())
+
+
+class ProfileStaleSaveTests(ApiClientMixin, TestCase):
+    """F4: spremanje profila piše samo polja profila, pa ne može poništiti blokadu naloga."""
+
+    def test_profile_save_does_not_restore_is_active(self):
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from .api import ProfileView
+        user = User.objects.create_user('p@primjer.ba', PW, first_name='P', last_name='P')
+        stale = User.objects.get(pk=user.pk)                       # učitan prije blokade
+        User.objects.filter(pk=user.pk).update(is_active=False)    # admin blokira
+        req = APIRequestFactory().put('/api/me/profile/', {'firstName': 'Novo', 'lastName': 'P'}, format='json')
+        force_authenticate(req, user=stale)
+        self.assertEqual(ProfileView.as_view()(req).status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, 'Novo')
+        self.assertFalse(user.is_active)
 
 
 class MeApiTests(ApiClientMixin, TestCase):

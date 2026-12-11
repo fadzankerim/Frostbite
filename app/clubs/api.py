@@ -4,6 +4,7 @@ from collections import Counter
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -13,7 +14,7 @@ from tours.api import tour_summary
 from tours.queries import public_tours
 
 from .models import Club, ClubMembership
-from . import services
+from . import guides, services
 from .queries import approved_clubs
 
 
@@ -119,3 +120,29 @@ class ClubRequestView(ApiView):
                 body['errors'] = e.errors
             return Response(body, status=400)
         return Response({'id': club.pk, 'detail': 'Zahtjev je poslan. Društvo postaje vidljivo nakon odobrenja.'}, status=201)
+
+
+class MyGuideInvitationsView(ApiView):
+    """Pozivnice za vodiča koje čekaju odgovor prijavljenog korisnika (po emailu naloga)."""
+    permission_classes = [IsHiker]
+
+    def get(self, request):
+        return Response({'results': [
+            {'id': i.pk, 'club': {'id': i.club_id, 'name': i.club.name, 'city': i.club.city},
+             'licenseNumber': i.license_number, 'createdAt': i.created_at.isoformat(),
+             'expiresAt': guides.expires_at(i).isoformat()}
+            for i in guides.pending_for_user(request.user)]})
+
+
+class GuideInvitationAnswerView(ApiView):
+    permission_classes = [IsHiker]
+
+    def post(self, request, pk, answer):
+        if answer == 'accept':
+            try:
+                club = guides.accept(request._request, request.user, pk)
+            except guides.InvitationError as e:
+                return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': f'Sada ste vodič društva {club.name}.'})
+        guides.decline(request._request, request.user, pk)
+        return Response({'detail': 'Pozivnica je odbijena.'})

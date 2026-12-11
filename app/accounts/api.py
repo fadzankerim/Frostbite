@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from audit.log import audit
 from frostbite.api import ApiView, form_errors
 
+from . import devices
 from .forms import BosnianPasswordChangeForm, LoginForm, ProfileForm, RegistrationForm
 from .permissions import is_club_admin, is_guide
 from .services import REGISTER_DONE_MSG, register_hiker
@@ -77,8 +78,11 @@ class LoginView(ApiView):
             # neispravna prijava: samo generička poruka, bez detalja po poljima
             detail = (errors.get('__all__') or [next(iter(errors.values()))[0]])[0]
             return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
-        login(request._request, form.get_user())     # nova sesija + novi CSRF token
-        return Response({**user_payload(form.get_user()), 'csrfToken': get_token(request._request)})
+        user = form.get_user()
+        login(request._request, user)                # nova sesija + novi CSRF token
+        response = Response({**user_payload(user), 'csrfToken': get_token(request._request)})
+        devices.remember(request._request, response, user)   # kolačić uređaja (F3)
+        return response
 
 
 class LogoutView(ApiView):
@@ -145,7 +149,9 @@ class ProfileView(ApiView):
             inv = {v: k for k, v in _PROFILE_FIELDS.items()}
             return Response({'errors': {inv.get(k, k): v for k, v in form_errors(form).items()}},
                             status=status.HTTP_400_BAD_REQUEST)
-        form.save()
+        # Samo polja forme: puni UPDATE bi iz zastarjele kopije vratio is_active, uloge,
+        # lozinku i brojač zaključavanja (npr. poništio blokadu koju je admin upravo uradio).
+        form.instance.save(update_fields=ProfileForm.Meta.fields)
         audit(request._request, 'PROFIL_IZMJENA', 'user', request.user.pk)
         return Response({**_profile_payload(request.user), 'detail': 'Profil je sačuvan.'})
 

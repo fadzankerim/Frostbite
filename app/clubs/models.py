@@ -49,6 +49,21 @@ class ClubGuide(models.Model):
         constraints = [models.UniqueConstraint(fields=['club', 'user'], name='uniq_club_guide')]
 
 
+class GuideInvitation(models.Model):
+    """Pozivnica za vodiča društva (F22). Pravi se po emailu, bez obzira da li nalog postoji,
+    pa admin iz liste pozivnica ne saznaje ništa o tuđim nalozima. Vodič postaje tek kada
+    vlasnik naloga sa tim emailom prihvati pozivnicu u svom profilu."""
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name='guide_invitations')
+    email = models.EmailField(max_length=254)
+    license_number = models.CharField('broj licence', max_length=40, blank=True)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'club_guide_invitations'
+        constraints = [models.UniqueConstraint(fields=['club', 'email'], name='uniq_guide_invitation')]
+
+
 class ClubMembership(models.Model):
     class Status(models.TextChoices):
         REQUESTED = 'ZAHTJEV', 'Zahtjev'

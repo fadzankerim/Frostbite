@@ -113,6 +113,10 @@ if 'test' in sys.argv[1:2] and not PRODUCTION:
 # Vezano za NALOG, ne za IP: svi recenzenti dolaze sa iste IP adrese (VPN NAT).
 LOCKOUT_MAX_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
+# Kolačić uređaja (accounts.devices): pregledač u kojem je prijava već uspjela ne podliježe
+# zaključavanju naloga, nego ima svoj brojač. Tako anonimni napadač ne može vlasnika držati vani.
+DEVICE_COOKIE_NAME = 'fbdevice'
+DEVICE_COOKIE_AGE = 180 * 24 * 60 * 60   # 180 dana od posljednje upotrebe
 
 # --- Sesije i kolačići -----------------------------------------------------
 SESSION_COOKIE_AGE = 60 * 60            # 1 sat neaktivnosti
@@ -130,6 +134,7 @@ if PRODUCTION:
     # __Host- prefiks: kolačić važi samo za ovaj host, samo preko HTTPS-a, path=/
     SESSION_COOKIE_NAME = '__Host-sessionid'
     CSRF_COOKIE_NAME = '__Host-csrftoken'
+    DEVICE_COOKIE_NAME = '__Host-fbdevice'
     CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS]
     # Nginx terminira TLS i postavlja X-Forwarded-Proto
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
