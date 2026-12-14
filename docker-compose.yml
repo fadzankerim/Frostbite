@@ -49,6 +49,27 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
+  # Brisanje isteklih sesija svakih 15 minuta (Django ih ne briše sam; F10)
+  sessions-cleanup:
+    image: frostbite-backend
+    restart: unless-stopped
+    depends_on: [backend]
+    command: ["sh", "-c", "while true; do sleep 900; python manage.py clearsessions; done"]
+    environment:
+      FROSTBITE_ENV: production
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost}
+      DB_NAME: ${DB_NAME:-frostbite}
+      DB_USER: ${DB_USER:-frostbite}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
   web:
     build:
       context: .

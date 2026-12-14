@@ -89,6 +89,30 @@ frostbite-manage migrate --noinput
 frostbite-manage badges_backfill          # idempotentno: bedževi za postojeću istoriju
 frostbite-manage clearsessions
 
+# --- Periodično brisanje isteklih sesija (F10) --------------------------------
+# Sesija ističe nakon 30 minuta, ali Django istekle redove ne briše sam.
+cat > /etc/systemd/system/frostbite-clearsessions.service <<'EOF'
+[Unit]
+Description=Frostbite: brisanje isteklih sesija
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/frostbite-manage clearsessions
+EOF
+
+cat > /etc/systemd/system/frostbite-clearsessions.timer <<'EOF'
+[Unit]
+Description=Frostbite: brisanje isteklih sesija svakih 15 minuta
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target
+EOF
+
 # --- systemd: socket + servis ----------------------------------------------
 cat > /etc/systemd/system/frostbite.socket <<'EOF'
 [Unit]
@@ -153,6 +177,7 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now frostbite.socket >/dev/null
+systemctl enable --now frostbite-clearsessions.timer >/dev/null
 systemctl enable frostbite.service >/dev/null 2>&1 || true
 systemctl restart frostbite.service
 
@@ -163,6 +188,8 @@ cat > /etc/nginx/conf.d/01-fb-ratelimit.conf <<'EOF'
 # klijent ima svoju adresu i svoj limit; jedan klijent ne može drugima blokirati prijavu.
 # Glavna zaštita od pogađanja lozinki je zaključavanje naloga u aplikaciji.
 limit_req_zone $binary_remote_addr zone=fb_auth:1m rate=30r/m;
+# Odabir tura (dostupan i bez prijave) piše sesiju u bazu: ograničen po klijentu (F10).
+limit_req_zone $binary_remote_addr zone=fb_sel:1m rate=60r/m;
 limit_req_status 429;
 EOF
 
@@ -205,6 +232,10 @@ server {
     # --- JSON API (Django) -----------------------------------------------------
     location ~ ^/api/(auth/(login|register)|me/password)/\$ {
         limit_req zone=fb_auth burst=20 nodelay;
+        include /etc/nginx/fb-proxy.conf;
+    }
+    location /api/selection/ {
+        limit_req zone=fb_sel burst=30 nodelay;
         include /etc/nginx/fb-proxy.conf;
     }
     location /api/ {

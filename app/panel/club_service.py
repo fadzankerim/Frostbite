@@ -219,21 +219,25 @@ def assign_guide(request, club, pk, guide_pk):
 def decide_guide(request, club, pk, app_pk, decision):
     if decision not in ('approve', 'reject'):
         raise Http404
-    tour = club_tour(club, pk)
-    app = get_object_or_404(TourGuide, pk=app_pk, tour=tour, status=TourGuide.Status.APPLIED)
-    if decision == 'approve':
-        if not ClubGuide.objects.filter(club=club, user=app.user, is_active=True).exists():
-            raise ClubError('Korisnik više nije aktivan vodič društva.')
-        if is_admin_of(club, app.user):
-            raise ClubError('Admin društva ne može biti vodič ture svog društva.')
-        if TourRegistration.objects.filter(tour=tour, user=app.user).exclude(
-                status=TourRegistration.Status.CANCELLED).exists():
-            raise ClubError('Vodič je prijavljen kao učesnik ove ture.')
-        app.status = TourGuide.Status.APPROVED
-    else:
-        app.status = TourGuide.Status.REJECTED
-    app.decided_at = timezone.now()
-    app.save(update_fields=['status', 'decided_at'])
+    # Red ture je zaključan kao u register() i assign_guide(): provjera "vodič nije učesnik"
+    # i odobrenje se ne mogu preplesti sa istovremenom prijavom istog korisnika na turu.
+    with transaction.atomic():
+        tour = club_tour(club, pk, lock=True)
+        app = get_object_or_404(TourGuide.objects.select_for_update(), pk=app_pk, tour=tour,
+                                status=TourGuide.Status.APPLIED)
+        if decision == 'approve':
+            if not ClubGuide.objects.filter(club=club, user=app.user, is_active=True).exists():
+                raise ClubError('Korisnik više nije aktivan vodič društva.')
+            if is_admin_of(club, app.user):
+                raise ClubError('Admin društva ne može biti vodič ture svog društva.')
+            if TourRegistration.objects.filter(tour=tour, user=app.user).exclude(
+                    status=TourRegistration.Status.CANCELLED).exists():
+                raise ClubError('Vodič je prijavljen kao učesnik ove ture.')
+            app.status = TourGuide.Status.APPROVED
+        else:
+            app.status = TourGuide.Status.REJECTED
+        app.decided_at = timezone.now()
+        app.save(update_fields=['status', 'decided_at'])
     audit(request, 'VODIC_ODOBREN' if decision == 'approve' else 'VODIC_ODBIJEN', 'tour_guide', app.pk,
           details=f'tura={tour.pk}')
 

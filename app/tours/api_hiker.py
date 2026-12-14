@@ -114,7 +114,9 @@ class SelectionItemView(ApiView):
     permission_classes = [AllowAny]
 
     def delete(self, request, pk):
-        request._request.session[SELECTION_KEY] = [i for i in _selection(request._request) if i != pk]
+        sel = _selection(request._request)
+        if pk in sel:          # sesija se piše samo kad se odabir stvarno mijenja (F10)
+            request._request.session[SELECTION_KEY] = [i for i in sel if i != pk]
         return Response(_selection_payload(request._request))
 
 

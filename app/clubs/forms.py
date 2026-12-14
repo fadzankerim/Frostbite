@@ -12,5 +12,8 @@ class ClubRequestForm(forms.ModelForm):
         widgets = {'description': forms.Textarea(attrs={'rows': 4, 'maxlength': 2000})}
 
     def validate_unique(self):
-        # Jedinstvenost naziva provjerava view (generička poruka).
+        # Jedinstvenost naziva provjerava baza, a servis vraća generičku poruku.
+        pass
+
+    def validate_constraints(self):
         pass
