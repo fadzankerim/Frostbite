@@ -56,6 +56,26 @@ class ClubRequestApiTests(TestCase):
         self.assertEqual(set(r.json()['errors']), {'name', 'city', 'email'})
         self.assertEqual(Club.objects.count(), 1)
 
+    def test_name_is_case_insensitive(self):
+        self.login(self.h)
+        r = self.post({'name': 'pd ok', 'city': 'X'})
+        self.assertEqual(r.json()['errors'], {'name': ['Ovaj naziv nije dostupan.']})
+
+    def test_rejected_request_releases_name(self):
+        """F6: odbijen zahtjev ne zauzima naziv trajno."""
+        squatter = User.objects.create_user('sq@p.ba', PW, first_name='S', last_name='Q')
+        Club.objects.create(name='PD Prenj', city='Konjic', status=Club.Status.REJECTED, created_by=squatter)
+        self.login(self.h)
+        self.assertEqual(self.post({'name': 'PD Prenj', 'city': 'Konjic'}).status_code, 201)
+        self.assertEqual(Club.objects.filter(name='PD Prenj').count(), 2)
+
+    def test_pending_request_still_holds_name(self):
+        other = User.objects.create_user('o@p.ba', PW, first_name='O', last_name='O')
+        Club.objects.create(name='PD Prenj', city='Konjic', status=Club.Status.PENDING, created_by=other)
+        self.login(self.h)
+        r = self.post({'name': 'PD Prenj', 'city': 'Konjic'})
+        self.assertEqual(r.json()['errors'], {'name': ['Ovaj naziv nije dostupan.']})
+
     def test_roles_and_csrf(self):
         self.assertEqual(self.c.get(reverse('api_clubs:request')).status_code, 403)
         self.login(self.sys)

@@ -313,3 +313,13 @@ class PasswordGuessingTests(Api):
                           data={'oldPassword': PW, 'newPassword': 'kratka', 'newPasswordConfirm': 'kratka'})
             self.assertEqual(r.status_code, 400)
         self.assertEqual(self.call(a, 'get', 'api_me:profile').status_code, 200)
+
+
+class SelectionSessionTests(Api):
+    """F10: odabir tura ne pravi sesiju u bazi kad se ništa ne mijenja."""
+
+    def test_anonymous_delete_does_not_create_session(self):
+        from django.contrib.sessions.models import Session
+        self.assertEqual(self.call(self.c, 'delete', 'api_selection:item', self.t1.pk).status_code, 200)
+        self.assertEqual(self.call(self.c, 'get', 'api_selection:list').status_code, 200)
+        self.assertEqual(Session.objects.count(), 0)

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -11,7 +12,7 @@ class Club(models.Model):
         REJECTED = 'ODBIJENO', 'Odbijeno'
         SUSPENDED = 'SUSPENDOVANO', 'Suspendovano'
 
-    name = models.CharField('naziv', max_length=120, unique=True)
+    name = models.CharField('naziv', max_length=120)
     city = models.CharField('grad', max_length=80)
     description = models.TextField('opis', max_length=2000, blank=True)
     email = models.EmailField('kontakt email', max_length=254, blank=True)
@@ -23,6 +24,11 @@ class Club(models.Model):
     class Meta:
         db_table = 'clubs'
         ordering = ['name']
+        constraints = [
+            # Naziv je jedinstven (bez obzira na velika i mala slova) samo među društvima koja nisu
+            # odbijena: odbijen zahtjev oslobađa naziv, pa se tuđi naziv ne može trajno zauzeti (F6).
+            models.UniqueConstraint(Lower('name'), condition=~Q(status='ODBIJENO'), name='uniq_active_club_name'),
+        ]
 
     def __str__(self):
         return self.name
