@@ -66,3 +66,24 @@ class User(AbstractBaseUser):
 
     def is_locked(self, now=None):
         return self.locked_until is not None and self.locked_until > (now or timezone.now())
+
+
+class TrustedDevice(models.Model):
+    """Pregledač u kojem se korisnik već uspješno prijavio (kolačić uređaja, OWASP).
+
+    Zaključavanje naloga (politika 4.6) ne važi za prepoznat uređaj; on ima svoj brojač
+    neuspjeha. Tako napadač bez kolačića ne može vlasnika naloga držati zaključanim.
+    U bazi se čuva samo SHA-256 heš tokena, nikad sam token.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='trusted_devices')
+    token_hash = models.CharField(max_length=64, unique=True)
+    failed_login_count = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_used_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'trusted_devices'
+
+    def is_locked(self, now=None):
+        return self.locked_until is not None and self.locked_until > (now or timezone.now())

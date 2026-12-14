@@ -10,6 +10,7 @@ Tok u pregledaču:
   3. GET  /api/auth/me/        -> ko je prijavljen (ili authenticated: false)
   4. POST /api/auth/logout/    -> 204
 """
+from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -21,6 +22,7 @@ from rest_framework.response import Response
 from audit.log import audit
 from frostbite.api import ApiView, form_errors
 
+from . import devices
 from .forms import BosnianPasswordChangeForm, LoginForm, ProfileForm, RegistrationForm
 from .permissions import is_club_admin, is_guide
 from .services import REGISTER_DONE_MSG, register_hiker
@@ -77,8 +79,11 @@ class LoginView(ApiView):
             # neispravna prijava: samo generička poruka, bez detalja po poljima
             detail = (errors.get('__all__') or [next(iter(errors.values()))[0]])[0]
             return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
-        login(request._request, form.get_user())     # nova sesija + novi CSRF token
-        return Response({**user_payload(form.get_user()), 'csrfToken': get_token(request._request)})
+        user = form.get_user()
+        login(request._request, user)                # nova sesija + novi CSRF token
+        response = Response({**user_payload(user), 'csrfToken': get_token(request._request)})
+        devices.remember(request._request, response, user)   # kolačić uređaja (F3)
+        return response
 
 
 class LogoutView(ApiView):
@@ -145,14 +150,36 @@ class ProfileView(ApiView):
             inv = {v: k for k, v in _PROFILE_FIELDS.items()}
             return Response({'errors': {inv.get(k, k): v for k, v in form_errors(form).items()}},
                             status=status.HTTP_400_BAD_REQUEST)
-        form.save()
+        # Samo polja forme: puni UPDATE bi iz zastarjele kopije vratio is_active, uloge,
+        # lozinku i brojač zaključavanja (npr. poništio blokadu koju je admin upravo uradio).
+        form.instance.save(update_fields=ProfileForm.Meta.fields)
         audit(request._request, 'PROFIL_IZMJENA', 'user', request.user.pk)
         return Response({**_profile_payload(request.user), 'detail': 'Profil je sačuvan.'})
 
 
+PW_FAILS_KEY = 'pw_change_failures'
+
+
 class PasswordChangeView(ApiView):
     """F08 - promjena lozinke uz staru lozinku. Ostale sesije korisnika postaju nevažeće,
-    trenutna ostaje (update_session_auth_hash)."""
+    trenutna ostaje (update_session_auth_hash).
+
+    Pogrešna trenutna lozinka se broji u sesiji: nakon LOCKOUT_MAX_ATTEMPTS pogrešnih unosa
+    sesija se poništava. Tako onaj ko se dočepa tuđe sesije ne može pogađati lozinku vlasnika."""
+
+    @staticmethod
+    def _wrong_old_password(request):
+        fails = request.session.get(PW_FAILS_KEY, 0) + 1
+        user = request.user
+        if fails >= settings.LOCKOUT_MAX_ATTEMPTS:
+            audit(request, 'LOZINKA_PROMJENA_ODJAVA', 'user', user.pk, user=user,
+                  details=f'{fails} pogrešnih unosa trenutne lozinke')
+            logout(request)
+            return Response({'detail': 'Previše pogrešnih unosa trenutne lozinke. Prijavite se ponovo.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        request.session[PW_FAILS_KEY] = fails
+        audit(request, 'LOZINKA_PROMJENA_NEUSPJEH', 'user', user.pk, user=user)
+        return None
 
     def post(self, request):
         d = request.data if isinstance(request.data, dict) else {}
@@ -162,9 +189,14 @@ class PasswordChangeView(ApiView):
             'new_password2': d.get('newPasswordConfirm', ''),
         })
         if not form.is_valid():
+            if 'old_password' in form.errors:
+                ended = self._wrong_old_password(request._request)
+                if ended:
+                    return ended
             names = {'old_password': 'oldPassword', 'new_password1': 'newPassword', 'new_password2': 'newPasswordConfirm'}
             return Response({'errors': {names.get(k, k): v for k, v in form_errors(form).items()}},
                             status=status.HTTP_400_BAD_REQUEST)
+        request._request.session.pop(PW_FAILS_KEY, None)
         user = form.save()
         update_session_auth_hash(request._request, user)
         audit(request._request, 'LOZINKA_PROMJENA', 'user', user.pk)

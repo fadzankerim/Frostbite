@@ -189,6 +189,7 @@ osim endpointa koji to izričito dozvoljavaju.
 | POST | `/api/selection/confirm/` | prijava na sve odabrane ture, rezultat po turi · planinar |
 | POST | `/api/clubs/<id>/membership/` | zahtjev za članstvo · planinar |
 | GET | `/api/me/memberships/` | vlastita članstva i zahtjevi · planinar |
+| GET, POST | `/api/me/guide-invitations/` · `<id>/accept/` · `<id>/decline/` | pozivnice za vodiča društva; vodič se postaje tek prihvatanjem · planinar |
 | GET, POST | `/api/clubs/request/` | zahtjev za registraciju društva (najviše jedan na čekanju) · planinar |
 | GET, PUT | `/api/me/profile/` | vlastiti profil (email, uloge i status se ne mogu mijenjati) |
 | POST | `/api/me/password/` | promjena lozinke uz staru; ostale sesije se odjavljuju |
@@ -203,7 +204,7 @@ osim endpointa koji to izričito dozvoljavaju.
 | GET, POST | `/api/manage/<c>/tours/` | ture društva; kreiranje (uvijek NACRT; ruta kao lista `[lat, lng]`, najviše 500 tačaka) |
 | GET, PUT | `/api/manage/<c>/tours/<id>/` | detalji (prijave samo imenom i statusom) i izmjena (samo nacrt/objavljena/zatvorena) |
 | POST | `/api/manage/<c>/tours/<id>/transition/` · `guides/assign/` · `guides/<app>/decide/` | objava/zatvaranje/otkazivanje, dodjela i odobravanje vodiča |
-| GET, POST | `/api/manage/<c>/guides/` · `guides/<id>/remove/` | vodiči društva (dodavanje po emailu - ista poruka bez obzira na nalog) |
+| GET, POST | `/api/manage/<c>/guides/` · `guides/<id>/remove/` · `guides/invitations/<id>/cancel/` | vodiči društva i pozivnice po emailu (pozivnica se pravi bez obzira na nalog; ime se vidi tek kad je prihvaćena; admin društva ne može biti vodič svog društva) |
 | GET, POST | `/api/manage/<c>/members/` · `members/<id>/decide/` | zahtjevi za članstvo i aktivni članovi |
 | GET, PUT | `/api/manage/<c>/profile/` | profil društva (naziv i status mijenja samo sistemski admin) |
 | GET | `/api/system/` | analitika platforme i sigurnosni događaji (samo zbirni podaci) · sistemski admin |
@@ -341,7 +342,8 @@ ne može slučajno pokrenuti nad pravom bazom.
 
 ```
 Internet ── UDP 1194 ──> fb-vpn (javna podmreža, Elastic IP)
-                           │  OpenVPN, NAT, SSH jump host
+                           │  OpenVPN, NAT za izlaz fb-app, SSH jump host
+                           │  VPN klijenti se NE NAT-aju (aplikacija vidi 10.8.0.x)
                            │  VPN klijenti vide SAMO aplikaciju na 80/443
                            ▼
                          fb-app (privatna podmreža, bez javne IP adrese)
@@ -350,7 +352,7 @@ Internet ── UDP 1194 ──> fb-vpn (javna podmreža, Elastic IP)
 
 ### Prvo postavljanje (jednom)
 
-1. **AWS konzola (Learner Lab, us-east-1):** VPC sa javnom i privatnom podmrežom, sigurnosne grupe `fb-vpn-sg` i `fb-app-sg`, instance `fb-vpn` (t3.micro, javna podmreža, Elastic IP, isključen source/destination check) i `fb-app` (t3.small, privatna podmreža), ruta `0.0.0.0/0 -> fb-vpn` u tabeli ruta privatne podmreže. **Obje sigurnosne grupe moraju imati odlazno pravilo za sav saobraćaj.**
+1. **AWS konzola (Learner Lab, us-east-1):** VPC sa javnom i privatnom podmrežom, sigurnosne grupe `fb-vpn-sg` i `fb-app-sg`, instance `fb-vpn` (t3.micro, javna podmreža, Elastic IP, isključen source/destination check) i `fb-app` (t3.small, privatna podmreža), rute `0.0.0.0/0 -> fb-vpn` i `10.8.0.0/24 -> fb-vpn` u tabeli ruta privatne podmreže, a u `fb-app-sg` portovi 80 i 443 i za `10.8.0.0/24` (VPN klijenti nisu NAT-ovani; vidi `infra/UPUTSTVO.md`). **Obje sigurnosne grupe moraju imati odlazno pravilo za sav saobraćaj.**
 2. **SSH konfiguracija** (`~/.ssh/config`):
    ```
    Host fb-vpn
@@ -412,10 +414,11 @@ Svaka grupa recenzenata dobija vlastitu `.ovpn` datoteku (`sudo ./openvpn-instal
 Sažetak mjera; potpuna pravila su u sigurnosnoj politici.
 
 - **Pristup:** svaki objekat se dohvata kroz ograničen upit (vlastito društvo, ture koje vodič vodi), pa tuđi objekat daje 404, isto kao nepostojeći. Django admin panel nije uključen.
-- **Nalozi:** lozinke od najmanje 10 znakova uz provjeru čestih lozinki. Zaključavanje nakon 5 neuspjeha na 15 minuta, vezano za nalog, ne za IP adresu, jer svi korisnici VPN-a dijele istu adresu. Ista poruka za svaki neuspjeh prijave i isti odgovor pri registraciji postojećeg emaila. Sesija ističe nakon 30 minuta, a kolačići su `Secure`, `HttpOnly` i s prefiksom `__Host-`.
+- **Nalozi:** lozinke od najmanje 10 znakova uz provjeru čestih lozinki. Zaključavanje nakon 5 neuspjeha na 15 minuta, vezano za nalog, ne za IP adresu, jer svi korisnici VPN-a dijele istu adresu. Pregledač u kojem je prijava već uspjela dobija kolačić uređaja (`HttpOnly`, `SameSite=Strict`, u bazi samo heš) i ima svoj brojač, pa napadač ne može vlasnika držati zaključanim; ručno otključavanje: `manage.py unlock_account <email>`. Promjena lozinke broji pogrešne unose trenutne lozinke: nakon 5 sesija se poništava (zaštita od pogađanja lozinke iz preuzete sesije). Ista poruka za svaki neuspjeh prijave i isti odgovor pri registraciji postojećeg emaila. Sesija ističe nakon 30 minuta neaktivnosti, a kolačići su `Secure`, `HttpOnly` i s prefiksom `__Host-`.
+- **Prihvaćen rizik - otkrivanje naloga registracijom:** aplikacija ne šalje emailove, pa se email pri registraciji ne potvrđuje. Ko registruje tuđi email i zatim se prijavi tom lozinkom može zaključiti da li je nalog već postojao. Ublaženo ograničenjem broja zahtjeva (Nginx, 30/min po IP) i audit logom (`REGISTRACIJA_DUPLIKAT`). Trajno rješenje je potvrda emaila linkom kada se uvede slanje pošte.
 - **Lični podaci:** telefon, hitni kontakt i zdravstvene napomene vidi samo odobreni vodič ture, najkasnije 7 dana nakon nje. Svaki pristup se bilježi.
 - **Evidencija aktivnosti:** samo dodavanje; izmjenu i brisanje blokiraju i aplikacija i PostgreSQL trigger.
-- **Web:** samo HTTPS, stroga CSP (`default-src 'self'`, bez umetnutog JavaScript-a), HSTS i zaštita od clickjackinga. Ograničenje broja zahtjeva na prijavi, registraciji i promjeni lozinke.
+- **Web:** samo HTTPS, stroga CSP (`default-src 'self'`, bez umetnutog JavaScript-a), HSTS i zaštita od clickjackinga. Ograničenje broja zahtjeva na prijavi, registraciji i promjeni lozinke, po adresi klijenta: VPN server ne NAT-a VPN klijente, pa jedan recenzent ne može drugima blokirati prijavu.
 - **Frontend:** sesija samo u `HttpOnly` kolačiću (bez tokena u pregledaču), CSRF token samo u memoriji, jedan API klijent (same-origin), ESLint zabranjuje `innerHTML`, `eval` i pohranu u pregledaču (osim izbora teme), produkcijski build bez source mapa, ovisnosti u tačnim verzijama bez install skripti.
 - **Datoteke:** aplikacija ne prima datoteke. GPX ruta se čita u pregledniku i na server se šalju samo koordinate.
 - **Server:** baza sluša samo na localhost i aplikacijski korisnik baze nije superuser. Gunicorn radi kao ograničen systemd servis, a kod je za aplikaciju samo za čitanje. SSH je dozvoljen samo ključem, a VPN klijenti vide samo aplikaciju.

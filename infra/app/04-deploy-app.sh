@@ -159,8 +159,9 @@ systemctl restart frostbite.service
 # --- Nginx kao reverse proxy -----------------------------------------------
 cat > /etc/nginx/conf.d/01-fb-ratelimit.conf <<'EOF'
 # Ograničenje zahtjeva na prijavu i registraciju (zaštita od pogađanja lozinki).
-# Svi korisnici VPN-a dolaze sa iste IP adrese, pa je limit namjerno velikodušan;
-# glavna zaštita je zaključavanje naloga u aplikaciji.
+# Ključ je adresa klijenta: VPN server ne NAT-a VPN klijente (vpn-hardening.sh), pa svaki
+# klijent ima svoju adresu i svoj limit; jedan klijent ne može drugima blokirati prijavu.
+# Glavna zaštita od pogađanja lozinki je zaključavanje naloga u aplikaciji.
 limit_req_zone $binary_remote_addr zone=fb_auth:1m rate=30r/m;
 limit_req_status 429;
 EOF

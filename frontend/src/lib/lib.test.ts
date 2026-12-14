@@ -5,7 +5,7 @@ import { groupByRole, progressRatio, tierPoints, unseen } from './badges';
 import { cycle, keyToIndex } from './nav';
 import { passwordStrength } from './passwordStrength';
 import { safeNext } from './safeNext';
-import { formatClock, secondsLeft } from './session';
+import { notifyForbidden, subscribeForbidden } from './session';
 
 describe('safeNext (open redirect)', () => {
   it.each(['/profil', '/ture?x=1', '/a/b#c'])('dozvoljava %s', (p) => {
@@ -32,14 +32,13 @@ describe('passwordStrength', () => {
 });
 
 describe('session', () => {
-  it('broji unazad od 30 minuta', () => {
-    expect(secondsLeft(1_000, 1_000)).toBe(1800);
-    expect(secondsLeft(61_000, 1_000)).toBe(1740);
-    expect(secondsLeft(10_000_000, 0)).toBe(0);
-  });
-  it('formatira sat', () => {
-    expect(formatClock(1800)).toBe('30:00');
-    expect(formatClock(65)).toBe('01:05');
+  it('javlja 403 pretplatnicima dok su pretplaćeni', () => {
+    let calls = 0;
+    const off = subscribeForbidden(() => { calls += 1; });
+    notifyForbidden();
+    off();
+    notifyForbidden();
+    expect(calls).toBe(1);
   });
 });
 

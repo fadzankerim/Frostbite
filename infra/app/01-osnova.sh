@@ -5,6 +5,7 @@ set -euo pipefail
 
 VPN_IP="${1:?Upotreba: sudo $0 <privatna-IP-VPN-servera>}"
 VPC_CIDR="10.0.0.0/16"
+VPN_POOL="10.8.0.0/24"     # OpenVPN klijenti (openvpn-install.sh); VPN server ih ne NAT-a
 APP_USER="frostbite"
 
 [[ $EUID -eq 0 ]] || { echo "Pokrenite sa sudo."; exit 1; }
@@ -32,6 +33,8 @@ ufw default allow outgoing
 ufw allow from "$VPN_IP" to any port 22 proto tcp comment 'SSH samo preko VPN servera'
 ufw allow from "$VPC_CIDR" to any port 80 proto tcp comment 'HTTP -> redirect'
 ufw allow from "$VPC_CIDR" to any port 443 proto tcp comment 'HTTPS'
+ufw allow from "$VPN_POOL" to any port 80 proto tcp comment 'HTTP -> redirect (VPN klijenti)'
+ufw allow from "$VPN_POOL" to any port 443 proto tcp comment 'HTTPS (VPN klijenti)'
 ufw --force enable
 ufw status verbose
 

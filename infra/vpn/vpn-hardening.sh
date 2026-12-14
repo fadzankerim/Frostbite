@@ -9,6 +9,10 @@
 #     a ne sav internet saobraćaj.
 #  2. NAT: aplikacijska instanca (privatna podmreža) dobija izlaz na internet preko
 #     ovog servera (za apt update), bez plaćenog NAT Gateway-a.
+#     Saobraćaj VPN klijenata prema aplikaciji se NE NAT-a: aplikacija vidi stvarnu VPN adresu
+#     svakog klijenta (10.8.0.x), pa ograničenje zahtjeva u Nginx-u važi po klijentu, a ne za
+#     sve recenzente zajedno. Preduslov u AWS-u (UPUTSTVO.md, korak 6): ruta za VPN pool ->
+#     fb-vpn u privatnoj tabeli ruta i pravila 80/443 iz VPN poola u fb-app-sg.
 #  3. Firewall: VPN klijenti mogu pristupiti SAMO aplikaciji na portovima 80 i 443.
 #     Ne mogu na SSH aplikacije, na sam VPN server niti jedni na druge.
 #  4. SSH hardening i automatske sigurnosne nadogradnje.
@@ -51,6 +55,14 @@ done
 [[ -n $CONF ]] || { echo "[!] Nije pronađen server.conf - da li je openvpn-install.sh završen?"; exit 1; }
 echo "[i] OpenVPN konfiguracija: $CONF"
 
+# VPN pool (npr. "server 10.8.0.0 255.255.255.0" -> 10.8.0.0/24)
+read -r POOL_NET POOL_MASK < <(awk '$1 == "server" {print $2, $3; exit}' "$CONF")
+[[ -n ${POOL_NET:-} && -n ${POOL_MASK:-} ]] || { echo "[!] U $CONF nema direktive 'server <mreža> <maska>'."; exit 1; }
+POOL_PREFIX=0
+for o in ${POOL_MASK//./ }; do while (( o > 0 )); do POOL_PREFIX=$(( POOL_PREFIX + (o & 1) )); o=$(( o >> 1 )); done; done
+VPN_POOL="$POOL_NET/$POOL_PREFIX"
+echo "[i] VPN pool: $VPN_POOL"
+
 cp -n "$CONF" "$CONF.orig" || true
 sed -i -E 's/^push "redirect-gateway/# &/; s/^push "route-ipv6/# &/' "$CONF"
 sed -i -E '/^push "route [0-9]/d' "$CONF"   # ukloni rute iz ranijih pokretanja
@@ -72,11 +84,16 @@ cat > /usr/local/sbin/fb-firewall.sh <<EOF
 set -e
 APP_IP="$APP_IP"
 PRIVATE_SUBNET="$PRIVATE_SUBNET"
+VPN_POOL="$VPN_POOL"
 IFACE="$IFACE"
 
-# NAT za izlaz privatne podmreže na internet (vlastiti lanac, prazni se pri svakom pokretanju)
+# NAT za izlaz privatne podmreže na internet (vlastiti lanac, prazni se pri svakom pokretanju).
+# Lanac ide na POČETAK POSTROUTING-a, ispred MASQUERADE pravila iz openvpn-install.sh.
 iptables -t nat -N FB_NAT 2>/dev/null || iptables -t nat -F FB_NAT
-iptables -t nat -C POSTROUTING -j FB_NAT 2>/dev/null || iptables -t nat -A POSTROUTING -j FB_NAT
+while iptables -t nat -D POSTROUTING -j FB_NAT 2>/dev/null; do :; done
+iptables -t nat -I POSTROUTING 1 -j FB_NAT
+# VPN klijenti -> privatna podmreža: bez NAT-a (aplikacija vidi stvarnu adresu klijenta)
+iptables -t nat -A FB_NAT -s \$VPN_POOL -d \$PRIVATE_SUBNET -j ACCEPT
 iptables -t nat -A FB_NAT -s \$PRIVATE_SUBNET -o \$IFACE -j MASQUERADE
 
 # FORWARD lanac

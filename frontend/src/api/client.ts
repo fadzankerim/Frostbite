@@ -4,7 +4,7 @@
 // - sesija je HttpOnly kolačić koji šalje pregledač; ovdje se ne vidi i ne čuva
 // - CSRF token se drži SAMO u memoriji i šalje u X-CSRFToken za zahtjeve koji mijenjaju stanje
 // - nakon prijave server mijenja CSRF token; novi se postavlja preko setCsrfToken()
-import { markActivity } from '../lib/session';
+import { notifyForbidden } from '../lib/session';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -77,7 +77,6 @@ async function request<T>(method: Method, path: string, body?: unknown, retried 
   } catch {
     throw new ApiError(0, null, NETWORK_ERROR);
   }
-  markActivity();
 
   const isJson = res.headers.get('Content-Type')?.includes('application/json') ?? false;
   const data: unknown = res.status === 204 || !isJson ? null : await res.json().catch(() => null);
@@ -89,6 +88,8 @@ async function request<T>(method: Method, path: string, body?: unknown, retried 
       csrfToken = null;
       return request<T>(method, path, body, true);
     }
+    // 403 može značiti istek sesije; SessionWatcher to provjerava na serveru
+    if (res.status === 403 && !err.detail.startsWith('CSRF')) notifyForbidden();
     throw err;
   }
   return data as T;

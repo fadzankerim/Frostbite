@@ -2,6 +2,7 @@
 // Prava provjerava server (IsHiker / prijava); ovdje su samo pozivi i osvježavanje keša.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { ME_KEY } from './auth';
 import { api } from './client';
 import type { DifficultyCode, TourSummary } from './public';
 
@@ -23,6 +24,10 @@ export type Membership = {
   id: number; status: string; label: string; validUntil: string | null; expired: boolean; createdAt: string;
   club: { id: number; name: string; city: string; public: boolean };
 };
+export type GuideInvitation = {
+  id: number; licenseNumber: string; createdAt: string; expiresAt: string;
+  club: { id: number; name: string; city: string };
+};
 export type Profile = {
   email: string; firstName: string; lastName: string; phone: string;
   emergencyContactName: string; emergencyContactPhone: string; healthNotes: string;
@@ -32,6 +37,7 @@ export type PasswordInput = { oldPassword: string; newPassword: string; newPassw
 const KEYS = {
   registrations: ['me', 'registrations'] as const,
   memberships: ['me', 'memberships'] as const,
+  guideInvitations: ['me', 'guide-invitations'] as const,
   profile: ['me', 'profile'] as const,
   selection: ['selection'] as const,
 };
@@ -112,6 +118,26 @@ export function useRequestMembership(clubId: number) {
     onSettled: () => Promise.all([
       qc.invalidateQueries({ queryKey: ['clubs', 'detail', clubId] }),
       qc.invalidateQueries({ queryKey: KEYS.memberships }),
+    ]),
+  });
+}
+
+// --- pozivnice za vodiča (vodič postaje tek kad prihvati) ------------------------------
+export function useMyGuideInvitations() {
+  return useQuery({
+    queryKey: KEYS.guideInvitations,
+    queryFn: () => api.get<{ results: GuideInvitation[] }>('/api/me/guide-invitations/').then((r) => r.results),
+  });
+}
+
+export function useAnswerGuideInvitation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: number; answer: 'accept' | 'decline' }) =>
+      api.post<{ detail: string }>(`/api/me/guide-invitations/${id}/${answer}/`),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: KEYS.guideInvitations }),
+      qc.invalidateQueries({ queryKey: ME_KEY }),          // nova uloga vodiča u meniju
     ]),
   });
 }

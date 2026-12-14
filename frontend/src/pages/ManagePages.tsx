@@ -5,7 +5,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletCon
 
 import { ApiError } from '../api/client';
 import {
-  useAddGuide, useAssignGuide, useClubGuides, useClubProfile, useCreateTour, useDashboard, useDecideGuide,
+  useAddGuide, useAssignGuide, useCancelInvitation, useClubGuides, useClubProfile, useCreateTour, useDashboard, useDecideGuide,
   useDecideMember, useManagedClubs, useManageTour, useManageTours, useMembers, useRemoveGuide, useSaveClubProfile,
   useTransition, useUpdateTour, type ClubProfile, type ManagedClub, type TourFormData, type TourRow,
 } from '../api/manage';
@@ -449,6 +449,7 @@ export function ManageGuidesTab() {
   const guides = useClubGuides(club.id);
   const add = useAddGuide(club.id);
   const remove = useRemoveGuide(club.id);
+  const cancel = useCancelInvitation(club.id);
   const [email, setEmail] = useState('');
   const [license, setLicense] = useState('');
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -459,9 +460,10 @@ export function ManageGuidesTab() {
       <section>
         <h2 className="section-title">Vodiči društva</h2>
         {remove.isSuccess && <Notice kind="ok">{remove.data.detail}</Notice>}
-        {guides.isPending ? <Loading /> : guides.data?.length ? (
+        {guides.isError && <Notice kind="error">Vodiče nije moguće učitati.</Notice>}
+        {guides.isPending ? <Loading /> : guides.data?.results.length ? (
           <ul className="mini-list">
-            {guides.data.map((g) => (
+            {guides.data.results.map((g) => (
               <li key={g.id} className="mini-row">
                 <span className="avatar sticker mono" aria-hidden="true">{g.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
                 <span className="mini-main"><strong>{g.name}</strong><span className="muted">{g.licenseNumber ? `Licenca ${g.licenseNumber}` : 'Bez broja licence'}</span></span>
@@ -475,18 +477,36 @@ export function ManageGuidesTab() {
             ))}
           </ul>
         ) : <div className="empty"><Frosti mood="think" size={80} /><p className="muted">Društvo još nema vodiča.</p></div>}
+        {!!guides.data?.invitations.length && (
+          <>
+            <h3 className="section-title">Pozivnice na čekanju</h3>
+            {cancel.isSuccess && <Notice kind="ok">{cancel.data.detail}</Notice>}
+            <ul className="mini-list">
+              {guides.data.invitations.map((i) => (
+                <li key={i.id} className="mini-row">
+                  <span className="mini-main">
+                    <strong className="mono">{i.email}</strong>
+                    <span className="muted">Važi do {formatLong(i.expiresAt)}{i.licenseNumber && ` · licenca ${i.licenseNumber}`}</span>
+                  </span>
+                  <button type="button" className="btn btn-sm btn-ghost" disabled={cancel.isPending} onClick={() => cancel.mutate(i.id)}>Povuci</button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
       <form className="card-form form" onSubmit={(e) => { e.preventDefault(); add.mutate({ email: email.trim(), licenseNumber: license.trim() }, { onSuccess: () => { setEmail(''); setLicense(''); } }); }} noValidate>
-        <h2>Dodaj vodiča</h2>
-        <p className="field-hint">Vodič mora imati nalog planinara. Iz sigurnosnih razloga poruka je ista bez obzira da li nalog postoji.</p>
+        <h2>Pozovi vodiča</h2>
+        <p className="field-hint">Osoba postaje vodič tek kada prihvati pozivnicu u svom nalogu (Moja članstva). Pozivnica važi 14 dana.</p>
         {add.isSuccess && <Notice>{add.data.detail}</Notice>}
+        {add.error instanceof ApiError && !Object.keys(errors).length && <Notice kind="error">{add.error.detail}</Notice>}
         <Field label="Email planinara" errors={errors.email}>
           {(p) => <input {...p} className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="off" required />}
         </Field>
         <Field label="Broj licence (opciono)" errors={errors.licenseNumber}>
           {(p) => <input {...p} className="input" value={license} onChange={(e) => setLicense(e.target.value)} maxLength={40} />}
         </Field>
-        <SubmitButton pending={add.isPending}>Dodaj vodiča</SubmitButton>
+        <SubmitButton pending={add.isPending}>Pošalji pozivnicu</SubmitButton>
       </form>
     </div>
   );

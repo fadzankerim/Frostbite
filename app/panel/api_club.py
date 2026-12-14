@@ -14,6 +14,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.permissions import admin_clubs
+from clubs import guides as invitations
 from frostbite.api import ApiView, form_errors
 
 from . import club_service as svc
@@ -96,12 +97,18 @@ class ProfileView(ClubAdminView):
 
 
 class GuidesView(ClubAdminView):
-    """F22 - vodiči društva; dodavanje po emailu uvijek daje istu poruku (bez otkrivanja naloga)."""
+    """F22 - vodiči društva i pozivnice. Pozivnica se pravi po emailu bez obzira da li nalog postoji;
+    ime se vidi tek kada vlasnik naloga prihvati pozivnicu (bez otkrivanja naloga i bez vodiča bez pristanka)."""
 
     def get(self, request, club_pk):
-        return Response({'results': [{'id': g.pk, 'name': g.user.get_full_name(),
-                                      'licenseNumber': g.license_number, 'since': g.added_at.isoformat()}
-                                     for g in svc.club_guides(self.club)]})
+        return Response({
+            'results': [{'id': g.pk, 'name': g.user.get_full_name(),
+                         'licenseNumber': g.license_number, 'since': g.added_at.isoformat()}
+                        for g in svc.club_guides(self.club)],
+            'invitations': [{'id': i.pk, 'email': i.email, 'licenseNumber': i.license_number,
+                             'createdAt': i.created_at.isoformat(), 'expiresAt': invitations.expires_at(i).isoformat()}
+                            for i in invitations.pending_for_club(self.club)],
+        })
 
     def post(self, request, club_pk):
         d = _body(request)
@@ -110,8 +117,17 @@ class GuidesView(ClubAdminView):
             errors = form_errors(form)
             return Response({'errors': {'licenseNumber' if k == 'license_number' else k: v for k, v in errors.items()}},
                             status=status.HTTP_400_BAD_REQUEST)
-        svc.add_guide(request._request, self.club, form.cleaned_data['email'], form.cleaned_data['license_number'])
+        try:
+            invitations.invite(request._request, self.club, form.cleaned_data['email'], form.cleaned_data['license_number'])
+        except invitations.InvitationError as e:
+            return _err(e)
         return Response({'detail': svc.ADD_GUIDE_MSG})
+
+
+class GuideInvitationCancelView(ClubAdminView):
+    def post(self, request, club_pk, pk):
+        invitations.cancel(request._request, self.club, pk)
+        return Response({'detail': 'Pozivnica je povučena.'})
 
 
 class GuideRemoveView(ClubAdminView):

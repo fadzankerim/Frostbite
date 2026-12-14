@@ -43,8 +43,7 @@ planina na karticama, živahne boje u detaljima i male "bouncy" animacije. Instr
    `SceneArt` generiše ilustraciju iz `seed`-a (ID ture/društva), pa je ista svaki put.
    Ilustracije su ukrasne (`aria-hidden`), čisti SVG iz koda - bez vanjskih slika.
 7. **Futuristički detalji (umjereno):** mono oznake u VELIKIM slovima s razmakom (`.label-mono`),
-   koordinate i visine (npr. `43.7155° N · 18.2565° E · 2067 m`), statusne tačke, tanka mreža,
-   indikator sesije. Najviše 1-2 takva detalja po ekranu.
+   koordinate i visine (npr. `43.7155° N · 18.2565° E · 2067 m`), statusne tačke, tanka mreža. Najviše 1-2 takva detalja po ekranu.
 8. **Interaktivnost:** hover i focus stanja na svemu što je klikabilno; vidljiv `:focus-visible`
    prsten (pristupačnost nije opcionalna); stanja učitavanja i greške za svaki zahtjev.
 9. **Responzivno:** radi od 360px širine; mobilno prvo.
@@ -74,8 +73,8 @@ planina na karticama, živahne boje u detaljima i male "bouncy" animacije. Instr
 9. **Ovisnosti:** tačne verzije (`save-exact`), `package-lock.json` u gitu, `ignore-scripts=true`,
    nove verzije tek kad su starije od 14 dana (`npm install --before=<datum>`), `npm audit` prije commita.
    Dodati paket samo kad je zaista potreban.
-10. **Produkcijski build** bez source mapa; sesija ističe nakon 30 min neaktivnosti i frontend
-    to prikazuje (`SessionIndicator`) i odjavljuje korisnika.
+10. **Produkcijski build** bez source mapa; sesija ističe nakon 30 minuta neaktivnosti; tajmer se
+    ne prikazuje, a `SessionWatcher` nakon 403 provjeri sesiju i vodi korisnika na prijavu.
 
 ## Provjera prije završetka
 

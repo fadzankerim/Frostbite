@@ -39,21 +39,6 @@
 }
 .nav-user { font-weight: 500; color: var(--ink); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Indikator sesije */
-.session {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 32px; padding: 0 10px; margin-right: 6px;
-  border: 1px solid var(--line); border-radius: 999px;
-  background: transparent; color: var(--ink-2); font: inherit; cursor: pointer;
-  transition: border-color var(--dur) var(--ease);
-}
-.session:hover { border-color: var(--line-strong); }
-.session .label-mono { font-size: 0.62rem; }
-.session-time { font-size: 0.8rem; color: var(--ink); }
-.session-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); animation: blink 2s ease-in-out infinite; }
-.session-warn { border-color: var(--warn); }
-.session-warn .session-dot { background: var(--warn); animation-duration: 0.8s; }
-.session-warn .session-time { color: var(--warn); }
 @keyframes blink { 50% { opacity: 0.3; } }
 
 .menu-toggle {
@@ -79,7 +64,6 @@
   .site-nav.is-open { opacity: 1; visibility: visible; transform: none; }
   .nav-group { flex-direction: column; align-items: stretch; }
   .nav-link { padding: 12px; }
-  .session { align-self: flex-start; }
 }
 
 .site-main { flex: 1; display: flex; flex-direction: column; }

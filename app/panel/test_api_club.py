@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditLog
-from clubs.models import Club, ClubGuide, ClubMembership
+from clubs.models import Club, ClubGuide, ClubMembership, GuideInvitation
 from tours.models import Tour, TourGuide, TourRegistration
 
 from .test_base import Base
@@ -136,16 +136,72 @@ class TourApiTests(ClubApiBase):
 
 
 class GuidesAndMembersApiTests(ClubApiBase):
-    def test_add_guide_same_message(self):
+    def test_invite_guide_reveals_nothing(self):
+        """F1: odgovor i lista su isti za postojeći, nepostojeći i sistemski nalog; niko ne postaje vodič bez pristanka."""
         self.login(self.adminA)
         a = self.send('post', 'guides', self.A.pk, data={'email': 'h@p.ba'}).json()
         b = self.send('post', 'guides', self.A.pk, data={'email': 'nema@nikoga.ba'}).json()
         c = self.send('post', 'guides', self.A.pk, data={'email': 's@f.ba'}).json()
         self.assertEqual(a, b)
         self.assertEqual(a, c)
-        self.assertTrue(ClubGuide.objects.filter(club=self.A, user=self.hiker, is_active=True).exists())
+        self.assertFalse(ClubGuide.objects.filter(club=self.A, user=self.hiker).exists())
         self.assertFalse(ClubGuide.objects.filter(user=self.sys).exists())
+        body = self.get('guides', self.A.pk).json()
+        self.assertEqual(sorted(i['email'] for i in body['invitations']), ['h@p.ba', 'nema@nikoga.ba', 's@f.ba'])
+        self.assertNotIn('Planinar', json.dumps(body['invitations']))
+        self.assertNotIn('Planinar', json.dumps(body['results']))
         self.assertEqual(self.send('post', 'guides', self.A.pk, data={'email': 'nije-email'}).status_code, 400)
+
+    def test_club_admin_cannot_be_invited_or_assigned(self):
+        self.login(self.adminA)
+        r = self.send('post', 'guides', self.A.pk, data={'email': 'a@a.ba'})
+        self.assertEqual(r.status_code, 400)
+        # stari podaci: admin je već vodič svog društva - ne može biti dodijeljen ni odobren
+        g = ClubGuide.objects.create(club=self.A, user=self.adminA)
+        new = self.tour(self.A, name='Admin vodič')
+        self.assertNotIn(g.pk, [x['id'] for x in self.get('tour', self.A.pk, new.pk).json()['assignable']])
+        self.assertEqual(self.send('post', 'assign', self.A.pk, new.pk, data={'guideId': g.pk}).status_code, 400)
+        app = TourGuide.objects.create(tour=new, user=self.adminA)
+        self.assertEqual(self.send('post', 'decide', self.A.pk, new.pk, app.pk, data={'decision': 'approve'}).status_code, 400)
+        self.assertFalse(TourGuide.objects.filter(tour=new, user=self.adminA, status='ODOBREN').exists())
+
+    def test_cancel_invitation_only_own_club(self):
+        self.login(self.adminA)
+        self.send('post', 'guides', self.A.pk, data={'email': 'h@p.ba'})
+        inv = GuideInvitation.objects.get(club=self.A)
+        self.login(self.adminB)
+        self.assertEqual(self.send('post', 'invitation_cancel', self.B.pk, inv.pk).status_code, 404)
+        self.login(self.adminA)
+        self.assertEqual(self.send('post', 'invitation_cancel', self.A.pk, inv.pk).status_code, 200)
+        self.assertFalse(GuideInvitation.objects.exists())
+
+    def test_hiker_accepts_or_declines_invitation(self):
+        self.login(self.adminA)
+        self.send('post', 'guides', self.A.pk, data={'email': 'h@p.ba', 'licenseNumber': 'L-1'})
+        self.send('post', 'guides', self.B.pk, data={'email': 'h@p.ba'})          # adminA nije admin B -> 404
+        self.login(self.adminB)
+        self.send('post', 'guides', self.B.pk, data={'email': 'h@p.ba'})
+        invA = GuideInvitation.objects.get(club=self.A)
+        invB = GuideInvitation.objects.get(club=self.B)
+        me = lambda name, *a: reverse(f'api_me:{name}', args=a)  # noqa: E731
+        # tuđi korisnik ne vidi i ne može prihvatiti pozivnicu
+        self.login(self.guideA)
+        self.assertEqual(self.c.get(me('guide_invitations')).json()['results'], [])
+        self.assertEqual(self.c.post(me('guide_invitation_accept', invA.pk), '{}', content_type='application/json', headers={'X-CSRFToken': self.token}).status_code, 404)
+        self.login(self.hiker)
+        self.assertEqual(len(self.c.get(me('guide_invitations')).json()['results']), 2)
+        self.assertEqual(self.c.post(me('guide_invitation_accept', invA.pk), '{}', content_type='application/json', headers={'X-CSRFToken': self.token}).status_code, 200)
+        self.assertTrue(ClubGuide.objects.filter(club=self.A, user=self.hiker, is_active=True, license_number='L-1').exists())
+        self.assertEqual(self.c.post(me('guide_invitation_decline', invB.pk), '{}', content_type='application/json', headers={'X-CSRFToken': self.token}).status_code, 200)
+        self.assertFalse(ClubGuide.objects.filter(club=self.B, user=self.hiker).exists())
+        self.assertFalse(GuideInvitation.objects.exists())
+
+    def test_expired_invitation_cannot_be_accepted(self):
+        inv = GuideInvitation.objects.create(club=self.A, email='h@p.ba', invited_by=self.adminA,
+                                             created_at=timezone.now() - timedelta(days=15))
+        self.login(self.hiker)
+        r = self.c.post(reverse('api_me:guide_invitation_accept', args=[inv.pk]), '{}', content_type='application/json', headers={'X-CSRFToken': self.token})
+        self.assertEqual(r.status_code, 404)
 
     def test_remove_guide_only_own_club(self):
         gB = ClubGuide.objects.create(club=self.B, user=self.hiker)

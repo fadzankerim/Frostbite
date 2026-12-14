@@ -147,6 +147,34 @@ class MyRegistrationsApiTests(Api):
         self.assertFalse(self.call(a, 'get', 'api_me:registrations').json()['upcoming'][0]['canCancel'])
         self.assertEqual(self.call(a, 'post', 'api_me:cancel', reg.pk).status_code, 400)
 
+    def test_repeated_cancel_promotes_only_once(self):
+        """F5: ponovljena odjava iste prijave ne pomjera još jednog sa liste čekanja."""
+        t = self.tour('Puna', maxp=1)
+        a, b = self.client_for(self.ana), self.client_for(self.bob)
+        self.call(a, 'post', 'api_tours:register', t.pk)
+        self.call(b, 'post', 'api_tours:register', t.pk)
+        third = User.objects.create_user('cede@primjer.ba', PW, first_name='Će', last_name='De')
+        self.call(self.client_for(third), 'post', 'api_tours:register', t.pk)
+        reg = TourRegistration.objects.get(tour=t, user=self.ana)
+        self.assertEqual(self.call(a, 'post', 'api_me:cancel', reg.pk).status_code, 200)
+        self.assertEqual(self.call(a, 'post', 'api_me:cancel', reg.pk).status_code, 404)
+        statuses = dict(TourRegistration.objects.filter(tour=t).values_list('user__email', 'status'))
+        self.assertEqual(statuses, {'ana@primjer.ba': 'ODJAVLJEN', 'bob@primjer.ba': 'PRIJAVLJEN',
+                                    'cede@primjer.ba': 'NA_LISTI_CEKANJA'})
+
+    def test_cancel_never_promotes_past_capacity(self):
+        """F5: sa liste čekanja se pomjera samo ako je mjesto stvarno slobodno."""
+        t = self.tour('Puna', maxp=2)
+        a, b = self.client_for(self.ana), self.client_for(self.bob)
+        third = User.objects.create_user('cede@primjer.ba', PW, first_name='Će', last_name='De')
+        for c in (a, b, self.client_for(third)):
+            self.call(c, 'post', 'api_tours:register', t.pk)
+        # Stanje koje bi ostavila utrka: tura je već puna i bez Aninog mjesta.
+        Tour.objects.filter(pk=t.pk).update(max_participants=1)
+        reg = TourRegistration.objects.get(tour=t, user=self.ana)
+        self.assertEqual(self.call(a, 'post', 'api_me:cancel', reg.pk).status_code, 200)
+        self.assertEqual(TourRegistration.objects.get(tour=t, user=third).status, 'NA_LISTI_CEKANJA')
+
 
 class SelectionApiTests(Api):
     def test_anonymous_can_select_but_must_login_to_confirm(self):
@@ -244,3 +272,44 @@ class ProfileApiTests(Api):
         self.assertTrue(self.ana.check_password(new))
         self.assertTrue(self.call(a, 'get', 'api_auth:me').json()['authenticated'])        # ova sesija ostaje
         self.assertFalse(self.call(other, 'get', 'api_auth:me').json()['authenticated'])   # ostale ne
+
+
+class PasswordGuessingTests(Api):
+    """F7: onaj ko ima tuđu sesiju ne može pogađati trenutnu lozinku preko promjene lozinke."""
+    NEW = 'Novo-Ljeto-Na-Prenju-77'
+
+    def change(self, c, old):
+        return self.call(c, 'post', 'api_me:password',
+                         data={'oldPassword': old, 'newPassword': self.NEW, 'newPasswordConfirm': self.NEW})
+
+    def test_session_ends_after_five_wrong_old_passwords(self):
+        a = self.client_for(self.ana)
+        for _ in range(4):
+            r = self.change(a, 'pogresna-lozinka')
+            self.assertEqual(r.status_code, 400)
+            self.assertIn('oldPassword', r.json()['errors'])
+        r = self.change(a, 'pogresna-lozinka')
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.call(a, 'get', 'api_me:profile').status_code, 403)   # sesija poništena
+        self.assertEqual(self.change(a, PW).status_code, 403)                      # ni tačna lozinka više ne prolazi
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.check_password(PW))
+        self.assertEqual(AuditLog.objects.filter(action='LOZINKA_PROMJENA_NEUSPJEH', user=self.ana).count(), 4)
+        self.assertTrue(AuditLog.objects.filter(action='LOZINKA_PROMJENA_ODJAVA', user=self.ana).exists())
+
+    def test_successful_change_resets_counter(self):
+        a = self.client_for(self.ana)
+        for _ in range(4):
+            self.change(a, 'pogresna-lozinka')
+        self.assertEqual(self.change(a, PW).status_code, 200)
+        self.assertEqual(self.call(a, 'post', 'api_me:password', data={
+            'oldPassword': 'pogresna', 'newPassword': PW, 'newPasswordConfirm': PW}).status_code, 400)
+        self.assertEqual(self.call(a, 'get', 'api_me:profile').status_code, 200)
+
+    def test_new_password_errors_do_not_count(self):
+        a = self.client_for(self.ana)
+        for _ in range(6):
+            r = self.call(a, 'post', 'api_me:password',
+                          data={'oldPassword': PW, 'newPassword': 'kratka', 'newPasswordConfirm': 'kratka'})
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.call(a, 'get', 'api_me:profile').status_code, 200)
