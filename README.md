@@ -289,6 +289,22 @@ objavljena (i samo za članove, i popunjena s listom čekanja), prijave zatvoren
 za evidenciju prisustva), održana (s izvještajem) i otkazana. Domen `.test` i nazivi društava su
 izmišljeni, da se ne mogu zamijeniti sa stvarnim osobama ili društvima.
 
+Pored scenarija iznad, `seed_review` dodaje i obimnije podatke (`app/accounts/review_extra.py`), da
+aplikacija tokom cijelog pregleda (20.12.2026 - 3.1.2027) izgleda kao u stvarnoj upotrebi:
+
+- 30 dodatnih članova (`clan01` ... `clan30@frostbite.test`) **bez upotrebljive lozinke**: ne mogu
+  se prijaviti, služe samo kao učesnici tura. Jedan je blokiran.
+- članstva u oba društva (odobrena, zahtjevi na čekanju, odbijena, istekla), neaktivan vodič,
+  pozivnice za vodiča (jedna za `planinar1`), suspendovano (PD Delta) i odbijeno (PD Epsilon) društvo;
+- oko 8 mjeseci historije održanih tura s prisustvom i izvještajima (analitika, bedževi) i ture do
+  75 dana unaprijed, gusto raspoređene, pa javnih tura ima svaki dan pregleda, a buduće ture redom
+  ulaze u period kada vodič evidentira prisustvo; novogodišnja tura 1.1.;
+- `planinar1-3` imaju prijave na ture otprilike jednom sedmično kroz cijeli period pregleda.
+
+Datumi se računaju od dana pokretanja, pa seed treba pokrenuti nekoliko dana prije pregleda.
+Članarine važe do kraja sezone (31.12.2027), da ne isteknu usred pregleda. Audit zapisi se ne
+izmišljaju: evidencija prijava i grafikoni sistemskog admina pune se stvarnim korištenjem.
+
 ## Testovi
 
 ```bash

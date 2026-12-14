@@ -8,7 +8,7 @@ Imena društava i email adrese su namjerno izmišljeni (domen .test je rezervisa
 da se ne mogu zamijeniti sa stvarnim društvima ili osobama.
 """
 import secrets
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib.auth import password_validation
 from django.db import transaction
@@ -19,6 +19,7 @@ from tours.models import Tour, TourGuide, TourRegistration, TourReport
 
 from .demo import ROUTES
 from .models import User
+from .review_extra import enrich, season_end
 
 DOMAIN = 'frostbite.test'
 
@@ -84,7 +85,7 @@ def create_review_data():
         for i, k in enumerate(keys, start=1):
             ClubGuide.objects.create(club=club, user=users[k], license_number=f'TEST-{club.name[3]}{i}')
 
-    end_of_year = date(timezone.localdate().year, 12, 31)
+    end_of_year = season_end(timezone.localdate())             # ne ističe usred pregleda preko Nove godine
     ClubMembership.objects.create(club=alfa, user=users['planinar1'], status=ClubMembership.Status.APPROVED,
                                   valid_until=end_of_year, decided_by=users['admin.alfa'], decided_at=timezone.now())
     ClubMembership.objects.create(club=alfa, user=users['planinar2'])          # zahtjev na čekanju
@@ -134,8 +135,8 @@ def create_review_data():
     cancelled = tour(alfa, 'Alfa: Otkazana tura', 15, S.CANCELLED, D.VERY_HARD)
     reg(cancelled, 'planinar1')
 
-    # jučerašnja tura: vodič može evidentirati prisustvo i poslati izvještaj (lični podaci još 6 dana)
-    a5 = tour(alfa, 'Alfa: Jučerašnja tura (prijave zatvorene)', -1, S.CLOSED, D.EASY, route=ROUTES['bjelasnica'])
+    # tura od juče: vodič može evidentirati prisustvo i poslati izvještaj (lični podaci još 6 dana)
+    a5 = tour(alfa, 'Alfa: Prijave zatvorene, prisustvo', -1, S.CLOSED, D.EASY, route=ROUTES['bjelasnica'])
     guide(a5, 'vodic1.alfa')
     reg(a5, 'planinar1')
     reg(a5, 'planinar2')
@@ -167,4 +168,6 @@ def create_review_data():
     reg(b6, 'planinar3', attendance=A.PRESENT)
     TourReport.objects.create(tour=b6, guide=users['vodic1.beta'], text='Testni izvještaj za drugo društvo.',
                               attendees_count=1)
+
+    enrich(users, alfa, beta)
     return out
