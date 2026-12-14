@@ -72,20 +72,29 @@ def cancel(request, registration_id):
     postaje prijavljen."""
     user = request.user
     with transaction.atomic():
-        reg = (TourRegistration.objects.select_related('tour')
+        tour_id = (TourRegistration.objects
+                   .filter(pk=registration_id, user=user, status__in=ACTIVE)
+                   .values_list('tour_id', flat=True).first())
+        if tour_id is None:
+            raise RegistrationNotFound('Prijava nije pronađena.')
+        # Isti redoslijed zaključavanja kao register(): prvo tura, pa prijava. Status prijave se
+        # čita tek pod ključem; inače bi istovremene odjave iste prijave (zastarjelo stanje
+        # PRIJAVLJEN) svaka pomjerila po jednog sa liste čekanja i prepunile turu.
+        tour = Tour.objects.select_for_update().get(pk=tour_id)
+        reg = (TourRegistration.objects.select_for_update()
                .filter(pk=registration_id, user=user, status__in=ACTIVE).first())
         if reg is None:
             raise RegistrationNotFound('Prijava nije pronađena.')
-        tour = Tour.objects.select_for_update().get(pk=reg.tour_id)
         if tour.status not in (Tour.Status.PUBLISHED, Tour.Status.CLOSED) or timezone.now() >= tour.registration_deadline:
             raise RegistrationError('Rok za odjavu je istekao.')
 
-        was_registered = reg.status == TourRegistration.Status.REGISTERED
         reg.status = TourRegistration.Status.CANCELLED
         reg.save(update_fields=['status', 'updated_at'])
 
+        # Sa liste čekanja se pomjera samo ako je mjesto stvarno slobodno (politika 4.7).
         promoted = None
-        if was_registered:
+        taken = TourRegistration.objects.filter(tour=tour, status=TourRegistration.Status.REGISTERED).count()
+        if taken < tour.max_participants:
             promoted = (TourRegistration.objects.select_for_update()
                         .filter(tour=tour, status=TourRegistration.Status.WAITLIST)
                         .order_by('created_at').first())

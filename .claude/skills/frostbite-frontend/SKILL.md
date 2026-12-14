@@ -73,7 +73,7 @@ planina na karticama, živahne boje u detaljima i male "bouncy" animacije. Instr
 9. **Ovisnosti:** tačne verzije (`save-exact`), `package-lock.json` u gitu, `ignore-scripts=true`,
    nove verzije tek kad su starije od 14 dana (`npm install --before=<datum>`), `npm audit` prije commita.
    Dodati paket samo kad je zaista potreban.
-10. **Produkcijski build** bez source mapa; sesija ističe nakon 1 sata neaktivnosti; tajmer se
+10. **Produkcijski build** bez source mapa; sesija ističe nakon 30 minuta neaktivnosti; tajmer se
     ne prikazuje, a `SessionWatcher` nakon 403 provjeri sesiju i vodi korisnika na prijavu.
 
 ## Provjera prije završetka

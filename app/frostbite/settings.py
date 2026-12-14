@@ -119,7 +119,7 @@ DEVICE_COOKIE_NAME = 'fbdevice'
 DEVICE_COOKIE_AGE = 180 * 24 * 60 * 60   # 180 dana od posljednje upotrebe
 
 # --- Sesije i kolačići -----------------------------------------------------
-SESSION_COOKIE_AGE = 60 * 60            # 1 sat neaktivnosti
+SESSION_COOKIE_AGE = 30 * 60            # 30 minuta neaktivnosti (politika 4.6)
 SESSION_SAVE_EVERY_REQUEST = True       # svaki zahtjev produžava sesiju
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_HTTPONLY = True

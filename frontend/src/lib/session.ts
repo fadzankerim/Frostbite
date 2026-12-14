@@ -1,4 +1,4 @@
-// Otkrivanje isteka sesije na klijentu. Server briše sesiju nakon 1 sata neaktivnosti
+// Otkrivanje isteka sesije na klijentu. Server briše sesiju nakon 30 minuta neaktivnosti
 // (SESSION_COOKIE_AGE) i tada vraća 403. API klijent javlja svaki 403 (osim CSRF grešaka),
 // a SessionWatcher provjerava na serveru da li je sesija zaista istekla.
 

@@ -42,7 +42,7 @@ export function SystemLayout() {
 
 /** Akcije iz evidencije u čitljivom obliku: LOGIN_NEUSPJEH -> "login neuspjeh". */
 const prettyAction = (a: string) => a.toLowerCase().replace(/_/g, ' ');
-const SECURITY = new Set(['LOGIN_NEUSPJEH', 'NALOG_ZAKLJUCAN', 'LOGIN_ZAKLJUCAN', 'LOGIN_BLOKIRAN', 'NALOG_BLOKIRAN', 'REGISTRACIJA_DUPLIKAT']);
+const SECURITY = new Set(['LOGIN_NEUSPJEH', 'NALOG_ZAKLJUCAN', 'LOGIN_ZAKLJUCAN', 'LOGIN_BLOKIRAN', 'NALOG_BLOKIRAN', 'REGISTRACIJA_DUPLIKAT', 'LOZINKA_PROMJENA_NEUSPJEH', 'LOZINKA_PROMJENA_ODJAVA']);
 
 function ActionChip({ action }: { action: string }) {
   const kind = SECURITY.has(action) ? 'status-err' : action === 'PRISTUP_LICNIM_PODACIMA' ? 'status-wait' : 'status-off';
