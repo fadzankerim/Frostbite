@@ -259,7 +259,14 @@ Komanda `seed_demo` kreira sljedeće naloge. Lozinka za sve je `Demo-Lozinka-202
 | `vodic1@pd-bjelasnica.ba` | vodič (PD Bjelašnica) |
 | `vodic@pd-prenj.ba` | vodič (PD Prenj) |
 | `planinar1@primjer.ba` | planinar, član PD Bjelašnica |
-| `planinar2@primjer.ba` | planinar |
+| `planinar2@primjer.ba` | planinar, zahtjev za članstvo u PD Bjelašnica na čekanju |
+| `vodic2@pd-bjelasnica.ba`, `vodic2@pd-prenj.ba` | drugi vodič u svakom društvu |
+
+Pored ovih naloga `seed_demo` ubacuje i obimne podatke istim generatorom kao `seed_review`
+(`app/accounts/review_extra.py`): historiju održanih tura, ture do 75 dana unaprijed i dodatne
+članove bez lozinke. Datumi se računaju od dana pokretanja, pa nakon nekoliko sedmica bazu treba
+napraviti iznova (`rm app/dev.sqlite3`, `migrate`, `seed_demo`). E2E testovi (`seed_e2e`) i dalje
+koriste samo osnovne demo podatke.
 
 Demo podaci postoje samo lokalno: `seed_demo` odbija da se pokrene u produkciji i na PostgreSQL bazi.
 
