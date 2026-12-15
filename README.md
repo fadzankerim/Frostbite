@@ -259,7 +259,14 @@ Komanda `seed_demo` kreira sljedeće naloge. Lozinka za sve je `Demo-Lozinka-202
 | `vodic1@pd-bjelasnica.ba` | vodič (PD Bjelašnica) |
 | `vodic@pd-prenj.ba` | vodič (PD Prenj) |
 | `planinar1@primjer.ba` | planinar, član PD Bjelašnica |
-| `planinar2@primjer.ba` | planinar |
+| `planinar2@primjer.ba` | planinar, zahtjev za članstvo u PD Bjelašnica na čekanju |
+| `vodic2@pd-bjelasnica.ba`, `vodic2@pd-prenj.ba` | drugi vodič u svakom društvu |
+
+Pored ovih naloga `seed_demo` ubacuje i obimne podatke istim generatorom kao `seed_review`
+(`app/accounts/review_extra.py`): historiju održanih tura, ture do 75 dana unaprijed i dodatne
+članove bez lozinke. Datumi se računaju od dana pokretanja, pa nakon nekoliko sedmica bazu treba
+napraviti iznova (`rm app/dev.sqlite3`, `migrate`, `seed_demo`). E2E testovi (`seed_e2e`) i dalje
+koriste samo osnovne demo podatke.
 
 Demo podaci postoje samo lokalno: `seed_demo` odbija da se pokrene u produkciji i na PostgreSQL bazi.
 
@@ -288,6 +295,22 @@ nigdje se ne čuvaju (u bazi je samo hash), pa ispis treba odmah sačuvati van s
 objavljena (i samo za članove, i popunjena s listom čekanja), prijave zatvorene (jučerašnja tura,
 za evidenciju prisustva), održana (s izvještajem) i otkazana. Domen `.test` i nazivi društava su
 izmišljeni, da se ne mogu zamijeniti sa stvarnim osobama ili društvima.
+
+Pored scenarija iznad, `seed_review` dodaje i obimnije podatke (`app/accounts/review_extra.py`), da
+aplikacija tokom cijelog pregleda (20.12.2026 - 3.1.2027) izgleda kao u stvarnoj upotrebi:
+
+- 30 dodatnih članova (`clan01` ... `clan30@frostbite.test`) **bez upotrebljive lozinke**: ne mogu
+  se prijaviti, služe samo kao učesnici tura. Jedan je blokiran.
+- članstva u oba društva (odobrena, zahtjevi na čekanju, odbijena, istekla), neaktivan vodič,
+  pozivnice za vodiča (jedna za `planinar1`), suspendovano (PD Delta) i odbijeno (PD Epsilon) društvo;
+- oko 8 mjeseci historije održanih tura s prisustvom i izvještajima (analitika, bedževi) i ture do
+  75 dana unaprijed, gusto raspoređene, pa javnih tura ima svaki dan pregleda, a buduće ture redom
+  ulaze u period kada vodič evidentira prisustvo; novogodišnja tura 1.1.;
+- `planinar1-3` imaju prijave na ture otprilike jednom sedmično kroz cijeli period pregleda.
+
+Datumi se računaju od dana pokretanja, pa seed treba pokrenuti nekoliko dana prije pregleda.
+Članarine važe do kraja sezone (31.12.2027), da ne isteknu usred pregleda. Audit zapisi se ne
+izmišljaju: evidencija prijava i grafikoni sistemskog admina pune se stvarnim korištenjem.
 
 ## Testovi
 

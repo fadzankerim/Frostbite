@@ -221,6 +221,8 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "same-origin" always;
     add_header Permissions-Policy "geolocation=(), camera=(), microphone=()" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
     add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://server.arcgisonline.com https://tile.openstreetmap.org https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     access_log /var/log/nginx/fb-access.log;
@@ -275,6 +277,7 @@ proxy_redirect off;
 proxy_hide_header X-Frame-Options;
 proxy_hide_header X-Content-Type-Options;
 proxy_hide_header Referrer-Policy;
+proxy_hide_header Cross-Origin-Opener-Policy;
 proxy_read_timeout 30s;
 EOF
 

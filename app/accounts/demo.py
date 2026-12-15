@@ -134,3 +134,36 @@ def create_demo_data(password=DEMO_PASSWORD):
             AuditLog.objects.create(user=rng.choice(people), action='LOGIN_USPJEH', entity='user', details='demo', created_at=day)
         for _ in range(rng.randint(0, 3)):
             AuditLog.objects.create(action='LOGIN_NEUSPJEH', entity='user', details='demo', created_at=day)
+
+
+DEMO_EXTRA_GUIDES = ['vodic2@pd-bjelasnica.ba', 'vodic2@pd-prenj.ba']
+
+
+@transaction.atomic
+def create_rich_demo_data(password=DEMO_PASSWORD):
+    """seed_demo: osnovni demo podaci (isti kao za E2E) + obimni podaci iz accounts.review_extra
+    (historija, ture do 75 dana unaprijed, dodatni članovi), da lokalno izgleda kao kod recenzenata.
+    E2E testovi i dalje koriste samo create_demo_data, jer zavise od njegovog tačnog sadržaja."""
+    from .review_extra import enrich, season_end
+
+    create_demo_data(password)
+    c1, c2 = Club.objects.get(name='PD Bjelašnica'), Club.objects.get(name='PD Prenj')
+    g = {e: User.objects.create_user(e, password, first_name='Vodič', last_name='Drugi', phone='061 555 555')
+         for e in DEMO_EXTRA_GUIDES}
+    ClubGuide.objects.create(club=c1, user=g['vodic2@pd-bjelasnica.ba'], license_number='VOD-003')
+    ClubGuide.objects.create(club=c2, user=g['vodic2@pd-prenj.ba'], license_number='VOD-004')
+
+    users = {
+        'planinar1': User.objects.get(email='planinar1@primjer.ba'),     # član PD Bjelašnica
+        'planinar2': User.objects.get(email='planinar2@primjer.ba'),     # zahtjev za članstvo na čekanju
+        'planinar3': User.objects.get(email='planinar3@primjer.ba'),     # postaje član PD Prenj
+        'vodic1.alfa': User.objects.get(email='vodic1@pd-bjelasnica.ba'),
+        'vodic2.alfa': g['vodic2@pd-bjelasnica.ba'],
+        'vodic1.beta': User.objects.get(email='vodic@pd-prenj.ba'),
+        'vodic2.beta': g['vodic2@pd-prenj.ba'],
+    }
+    valid = season_end(timezone.localdate())
+    ClubMembership.objects.create(club=c2, user=users['planinar3'], status=ClubMembership.Status.APPROVED,
+                                  valid_until=valid, decided_by=c2.created_by, decided_at=timezone.now())
+    ClubMembership.objects.filter(status=ClubMembership.Status.APPROVED).update(valid_until=valid)
+    enrich(users, c1, c2)

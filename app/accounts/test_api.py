@@ -361,7 +361,10 @@ class SeedReviewTests(TestCase):
         from tours.models import Tour
         from accounts.permissions import admin_clubs, guide_clubs
         out = self.run_seed('--potvrdi')
-        users = User.objects.filter(email__endswith='@frostbite.test')
+        everyone = User.objects.filter(email__endswith='@frostbite.test')
+        # dodatni članovi (popuna podataka) nemaju upotrebljivu lozinku i nisu nalozi za recenzente
+        self.assertTrue(all(not u.has_usable_password() for u in everyone if u.email.startswith('clan')))
+        users = User.objects.filter(pk__in=[u.pk for u in everyone if u.has_usable_password()])
         self.assertEqual(users.filter(is_system_admin=True).count(), 1)
         approved = Club.objects.filter(status=Club.Status.APPROVED)
         self.assertEqual(approved.count(), 2)
@@ -383,3 +386,47 @@ class SeedReviewTests(TestCase):
         details = ' '.join(AuditLog.objects.values_list('details', flat=True))
         for _, pw in pairs:
             self.assertNotIn(pw, details)
+
+    def test_separate_set_per_group(self):
+        """--grupe: svaka grupa recenzenata ima vlastite naloge i društva, sa različitim lozinkama."""
+        from clubs.models import ClubAdmin
+        out = self.run_seed('--potvrdi', '--grupe', 'g11', 'nastavnik')
+        for tag in ('g11', 'nastavnik'):
+            self.assertIn(f'=== Grupa: {tag} ===', out)
+            self.assertTrue(User.objects.get(email=f'sistem.{tag}@frostbite.test').is_system_admin)
+            alfa = Club.objects.get(name=f'PD Alfa ({tag.upper()})', status=Club.Status.APPROVED)
+            self.assertEqual(ClubAdmin.objects.get(club=alfa).user.email, f'admin.alfa.{tag}@frostbite.test')
+        self.assertFalse(User.objects.filter(email='sistem@frostbite.test').exists())
+        pairs = [line.split()[:2] for line in out.splitlines() if '@frostbite.test' in line]
+        self.assertEqual(len(pairs), 20)
+        self.assertEqual(len({pw for _, pw in pairs}), 20)
+        self.assertIn('(G11)', out)
+
+    def test_group_tags_validated_and_all_or_nothing(self):
+        for bad in (['G11'], ['g-11'], ['g11', 'g11'], ['1g']):
+            with self.assertRaises(CommandError):
+                self.run_seed('--potvrdi', '--grupe', *bad)
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Club.objects.exists())
+
+    def test_data_lasts_through_review_period(self):
+        """Seed se pokreće prije pregleda (20.12-3.1): javnih tura ima kroz sve dane pregleda,
+        članarine ne ističu usred njega, a postoji historija za analitiku."""
+        from datetime import date, timedelta
+        from unittest import mock
+        from django.utils import timezone
+        from clubs.models import ClubMembership
+        from tours.models import Tour, TourReport
+        from tours.queries import public_tours
+        self.run_seed('--potvrdi')
+        now = timezone.now()
+        for days in range(0, 22):
+            with mock.patch('django.utils.timezone.now', return_value=now + timedelta(days=days)):
+                self.assertGreaterEqual(public_tours().count(), 8, f'dan +{days}')
+        valid = ClubMembership.objects.filter(status=ClubMembership.Status.APPROVED).values_list('valid_until', flat=True)
+        self.assertTrue(all(v >= timezone.localdate() + timedelta(days=21) for v in valid))
+        self.assertGreaterEqual(Tour.objects.filter(status=Tour.Status.DONE).count(), 20)
+        self.assertGreaterEqual(TourReport.objects.count(), 20)
+        for r in TourReport.objects.select_related('tour'):
+            self.assertEqual(r.attendees_count, r.tour.registrations.filter(attendance='PRISUSTVOVAO').count())
+        self.assertIsInstance(valid[0], date)
