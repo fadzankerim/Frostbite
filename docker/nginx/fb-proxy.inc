@@ -10,4 +10,5 @@ proxy_redirect off;
 proxy_hide_header X-Frame-Options;
 proxy_hide_header X-Content-Type-Options;
 proxy_hide_header Referrer-Policy;
+proxy_hide_header Cross-Origin-Opener-Policy;
 proxy_read_timeout 30s;
