@@ -44,8 +44,14 @@ ACCOUNTS = [
 ]
 
 
-def email_for(key):
-    return f'{key}@{DOMAIN}'
+def email_for(key, tag=''):
+    """Email naloga; sa oznakom grupe (npr. 'g11') svaka grupa recenzenata dobija vlastiti komplet."""
+    return f'{key}.{tag}@{DOMAIN}' if tag else f'{key}@{DOMAIN}'
+
+
+def club_label(tag=''):
+    """Oznaka u nazivu testnih društava: '(test)' ili oznaka grupe, npr. '(G11)'."""
+    return f'({tag.upper()})' if tag else '(test)'
 
 
 def new_password(user):
@@ -60,23 +66,26 @@ def new_password(user):
 
 
 @transaction.atomic
-def create_review_data():
-    """Kreira naloge i podatke. Vraća listu (email, uloga, lozinka) za predaju recenzentima."""
+def create_review_data(tag=''):
+    """Kreira naloge i podatke. Vraća listu (email, uloga, lozinka) za predaju recenzentima.
+    `tag` (npr. 'g11') pravi odvojen komplet naloga i društava za jednu grupu recenzenata."""
     users, out = {}, []
+    label = club_label(tag)
     for key, first, last, role, extra in ACCOUNTS:
-        u = User(email=email_for(key), first_name=first, last_name=last, **extra)
+        email = email_for(key, tag)
+        u = User(email=email, first_name=first, last_name=last, **extra)
         pw = new_password(u)
         create = User.objects.create_system_admin if key == 'sistem' else User.objects.create_user
-        users[key] = create(email_for(key), pw, first_name=first, last_name=last, **extra)
-        out.append((email_for(key), role, pw))
+        users[key] = create(email, pw, first_name=first, last_name=last, **extra)
+        out.append((email, role.replace('(test)', label), pw))
 
-    alfa = Club.objects.create(name='PD Alfa (test)', city='Sarajevo', status=Club.Status.APPROVED,
-                               created_by=users['admin.alfa'], email=f'kontakt.alfa@{DOMAIN}',
+    alfa = Club.objects.create(name=f'PD Alfa {label}', city='Sarajevo', status=Club.Status.APPROVED,
+                               created_by=users['admin.alfa'], email=email_for('kontakt.alfa', tag),
                                description='Testno društvo za recenziju aplikacije.')
-    beta = Club.objects.create(name='PD Beta (test)', city='Mostar', status=Club.Status.APPROVED,
-                               created_by=users['admin.beta'], email=f'kontakt.beta@{DOMAIN}',
+    beta = Club.objects.create(name=f'PD Beta {label}', city='Mostar', status=Club.Status.APPROVED,
+                               created_by=users['admin.beta'], email=email_for('kontakt.beta', tag),
                                description='Drugo testno društvo, za provjeru razdvojenosti društava.')
-    gama = Club.objects.create(name='PD Gama (test)', city='Tuzla', created_by=users['planinar3'],
+    gama = Club.objects.create(name=f'PD Gama {label}', city='Tuzla', created_by=users['planinar3'],
                                description='Zahtjev za registraciju društva koji čeka odluku sistemskog admina.')
     ClubAdmin.objects.create(club=alfa, user=users['admin.alfa'])
     ClubAdmin.objects.create(club=beta, user=users['admin.beta'])
@@ -169,5 +178,5 @@ def create_review_data():
     TourReport.objects.create(tour=b6, guide=users['vodic1.beta'], text='Testni izvještaj za drugo društvo.',
                               attendees_count=1)
 
-    enrich(users, alfa, beta)
+    enrich(users, alfa, beta, tag=tag)
     return out

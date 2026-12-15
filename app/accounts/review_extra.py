@@ -107,9 +107,10 @@ def season_end(today):
     return date((today + timedelta(days=60)).year, 12, 31)
 
 
-def enrich(users, alfa, beta, rng=None):
+def enrich(users, alfa, beta, rng=None, tag=''):
     """Dodaje članove, historiju i buduće ture za PD Alfa i PD Beta, te suspendovano i odbijeno društvo.
-    `users` je rječnik naloga iz accounts.review (ključ -> User)."""
+    `users` je rječnik naloga iz accounts.review (ključ -> User); `tag` je oznaka grupe recenzenata."""
+    from .review import club_label, email_for     # accounts.review uvozi ovaj modul
     rng = rng or random.Random(2026)
     now = timezone.now().replace(minute=0, second=0, microsecond=0)
     today = timezone.localdate()
@@ -126,7 +127,7 @@ def enrich(users, alfa, beta, rng=None):
                       emergency_contact_phone=f'06{rng.randint(0, 6)} {rng.randint(100, 999)} {rng.randint(100, 999)}')
         if i % 8 == 0:
             kw['health_notes'] = HEALTH[(i // 8) % len(HEALTH)]
-        u = User.objects.create_user(f'clan{i:02d}@frostbite.test', None, first_name=first,
+        u = User.objects.create_user(email_for(f'clan{i:02d}', tag), None, first_name=first,
                                      last_name=LAST_NAMES[i % len(LAST_NAMES)], **kw)
         extra.append(u)
     extra[-1].is_active = False                              # jedan blokiran nalog (KPI sistemskog admina)
@@ -168,15 +169,15 @@ def enrich(users, alfa, beta, rng=None):
                              added_at=now - timedelta(days=200))
     GuideInvitation.objects.create(club=beta, email=users['planinar1'].email, license_number='TEST-B3',
                                    invited_by=beta.created_by)
-    GuideInvitation.objects.create(club=alfa, email='novi.vodic@frostbite.test', license_number='TEST-A3',
+    GuideInvitation.objects.create(club=alfa, email=email_for('novi.vodic', tag), license_number='TEST-A3',
                                    invited_by=alfa.created_by)
 
     # --- suspendovano i odbijeno društvo (pregled sistemskog admina) ---
-    delta = Club.objects.create(name='PD Delta (test)', city='Zenica', status=Club.Status.SUSPENDED,
+    delta = Club.objects.create(name=f'PD Delta {club_label(tag)}', city='Zenica', status=Club.Status.SUSPENDED,
                                 created_by=active[25], created_at=now - timedelta(days=300),
                                 description='Suspendovano testno društvo (istorija ostaje sačuvana).')
     ClubAdmin.objects.create(club=delta, user=active[25])
-    Club.objects.create(name='PD Epsilon (test)', city='Bihać', status=Club.Status.REJECTED,
+    Club.objects.create(name=f'PD Epsilon {club_label(tag)}', city='Bihać', status=Club.Status.REJECTED,
                         created_by=active[26], created_at=now - timedelta(days=50),
                         description='Odbijen zahtjev za registraciju (testni podatak).')
 

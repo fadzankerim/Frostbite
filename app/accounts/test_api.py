@@ -387,6 +387,28 @@ class SeedReviewTests(TestCase):
         for _, pw in pairs:
             self.assertNotIn(pw, details)
 
+    def test_separate_set_per_group(self):
+        """--grupe: svaka grupa recenzenata ima vlastite naloge i društva, sa različitim lozinkama."""
+        from clubs.models import ClubAdmin
+        out = self.run_seed('--potvrdi', '--grupe', 'g11', 'nastavnik')
+        for tag in ('g11', 'nastavnik'):
+            self.assertIn(f'=== Grupa: {tag} ===', out)
+            self.assertTrue(User.objects.get(email=f'sistem.{tag}@frostbite.test').is_system_admin)
+            alfa = Club.objects.get(name=f'PD Alfa ({tag.upper()})', status=Club.Status.APPROVED)
+            self.assertEqual(ClubAdmin.objects.get(club=alfa).user.email, f'admin.alfa.{tag}@frostbite.test')
+        self.assertFalse(User.objects.filter(email='sistem@frostbite.test').exists())
+        pairs = [line.split()[:2] for line in out.splitlines() if '@frostbite.test' in line]
+        self.assertEqual(len(pairs), 20)
+        self.assertEqual(len({pw for _, pw in pairs}), 20)
+        self.assertIn('(G11)', out)
+
+    def test_group_tags_validated_and_all_or_nothing(self):
+        for bad in (['G11'], ['g-11'], ['g11', 'g11'], ['1g']):
+            with self.assertRaises(CommandError):
+                self.run_seed('--potvrdi', '--grupe', *bad)
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Club.objects.exists())
+
     def test_data_lasts_through_review_period(self):
         """Seed se pokreće prije pregleda (20.12-3.1): javnih tura ima kroz sve dane pregleda,
         članarine ne ističu usred njega, a postoji historija za analitiku."""
