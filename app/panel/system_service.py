@@ -80,10 +80,16 @@ def kill_sessions(user):
 
 
 def toggle_user(request, pk):
-    """Blokiranje/deblokiranje naloga. Vlastiti nalog se ne može blokirati (ograničenje 5)."""
+    """Blokiranje/deblokiranje naloga (ograničenje 5): ni vlastiti nalog ni nalog drugog sistemskog admina.
+
+    Svaka grupa recenzenata ima svog sistemskog admina, pa jedan sistemski admin ne smije moći isključiti
+    druge (ni vlasnika platforme). Nalozi sistemskih admina se mijenjaju samo na serveru.
+    """
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
         raise AdminActionError('Ne možete blokirati vlastiti nalog.')
+    if target.is_system_admin:
+        raise AdminActionError('Nalog sistemskog admina ne može se blokirati ni deblokirati kroz aplikaciju.')
     target.is_active = not target.is_active
     target.save(update_fields=['is_active'])
     if not target.is_active:

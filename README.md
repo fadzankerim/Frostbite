@@ -34,7 +34,7 @@ Planinarska društva objavljuju ture, upravljaju vodičima i članovima. Planina
 | **Admin društva** | Analitika društva, ture (crtanje rute klikom na mapu ili uvoz GPX), objava i otkazivanje, vodiči (odobravanje i direktna dodjela), članstva, profil društva |
 | **Sistemski admin** | Analitika platforme i sigurnosni pokazatelji, odobravanje i suspenzija društava, blokiranje naloga, evidencija aktivnosti |
 
-Detaljna prava svake uloge (funkcionalnosti F01 do F31) definisana su u sigurnosnoj politici, u dokumentu *Definicija aplikacije, sigurnosna politika i plan izvedbe*.
+Detaljna prava svake uloge (funkcionalnosti F01 do F35) definisana su u sigurnosnoj politici, u dokumentu *Definicija aplikacije, sigurnosna politika i plan izvedbe*.
 
 ## Tehnologije
 
@@ -209,7 +209,7 @@ osim endpointa koji to izričito dozvoljavaju.
 | GET, PUT | `/api/manage/<c>/profile/` | profil društva (naziv i status mijenja samo sistemski admin) |
 | GET | `/api/system/` | analitika platforme i sigurnosni događaji (samo zbirni podaci) · sistemski admin |
 | GET, POST | `/api/system/clubs/` · `clubs/<id>/decide/` | društva; odobravanje, odbijanje, suspenzija `{"action"}` |
-| GET, POST | `/api/system/users/?q=&page=` · `users/<id>/toggle/` | nalozi (ime, email, status); blokiranje gasi sve sesije; vlastiti nalog ne |
+| GET, POST | `/api/system/users/?q=&page=` · `users/<id>/toggle/` | nalozi (ime, email, status); blokiranje gasi sve sesije; vlastiti nalog i nalozi drugih sistemskih admina ne |
 | GET | `/api/system/audit/?action=&page=` | evidencija aktivnosti, samo čitanje |
 
 ""Admin društva" vidi samo društva kojima upravlja: tuđe društvo, tura, vodič ili članstvo daju 404

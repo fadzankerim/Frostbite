@@ -5,10 +5,11 @@ from django.contrib.sessions.models import Session
 from django.test import Client
 from django.urls import reverse
 
+from accounts.models import User
 from audit.models import AuditLog
 from clubs.models import Club, ClubAdmin
 
-from .test_base import Base
+from .test_base import PW, Base
 
 
 class SystemApiTests(Base):
@@ -71,6 +72,25 @@ class SystemApiTests(Base):
         self.assertTrue(self.sys.is_active)
         self.assertEqual(self.post('user_toggle', 999999).status_code, 404)
         self.assertEqual(self.post('user_toggle', self.hiker.pk, csrf=False).status_code, 403)
+
+    def test_cannot_block_other_system_admin(self):
+        """Ograničenje 5: sistemski admin jedne grupe ne može blokirati sistemskog admina druge grupe."""
+        sys2 = User.objects.create_system_admin('s2@f.ba', PW, first_name='Sys', last_name='Dva')
+        other = Client()
+        other.force_login(sys2)
+        self.login(self.sys)
+        r = self.post('user_toggle', sys2.pk)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('sistemskog admina', r.json()['detail'])
+        sys2.refresh_from_db()
+        self.assertTrue(sys2.is_active)
+        self.assertEqual(other.get(reverse('api_auth:me')).json()['authenticated'], True)   # sesija nije ugašena
+        self.assertFalse(AuditLog.objects.filter(action='NALOG_BLOKIRAN', entity_id=sys2.pk).exists())
+        sys2.is_active = False                                  # blokiran na serveru: ni deblokiranje kroz aplikaciju
+        sys2.save(update_fields=['is_active'])
+        self.assertEqual(self.post('user_toggle', sys2.pk).status_code, 400)
+        sys2.refresh_from_db()
+        self.assertFalse(sys2.is_active)
 
     def test_club_decisions(self):
         pending = Club.objects.create(name='PD Novo', city='Z', created_by=self.hiker)

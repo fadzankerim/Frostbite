@@ -238,7 +238,7 @@ export function SystemUsersTab() {
       </form>
       {toggle.isSuccess && <Notice kind="ok">{toggle.data.detail}</Notice>}
       {toggle.error instanceof ApiError && <Notice kind="error">{toggle.error.detail}</Notice>}
-      <p className="field-hint">Prikazani su samo ime, email i status naloga. Blokiranje odmah prekida sve aktivne sesije korisnika.</p>
+      <p className="field-hint">Prikazani su samo ime, email i status naloga. Blokiranje odmah prekida sve aktivne sesije korisnika. Nalozi sistemskih admina ne mogu se blokirati.</p>
       {users.isPending ? <Loading /> : users.isError ? <Notice kind="error">Korisnike nije moguće učitati.</Notice> : (
         <>
           <span className="label-mono">{users.data.total} korisnika</span>
@@ -253,7 +253,7 @@ export function SystemUsersTab() {
                 {u.isSystemAdmin && <span className="status-chip status-wait">Sistemski admin</span>}
                 {u.locked && <span className="status-chip status-err">Zaključan</span>}
                 <span className={`status-chip ${u.isActive ? 'status-ok' : 'status-off'}`}>{u.isActive ? 'Aktivan' : 'Blokiran'}</span>
-                {!u.isSelf && (confirm === u.id ? (
+                {!u.isSelf && !u.isSystemAdmin && (confirm === u.id ? (
                   <span className="confirm-inline">
                     <button type="button" className={`btn btn-sm ${u.isActive ? 'btn-danger' : 'btn-accent'}`} disabled={toggle.isPending}
                       onClick={() => toggle.mutate(u.id, { onSettled: () => setConfirm(null) })}>{u.isActive ? 'Da, blokiraj' : 'Da, deblokiraj'}</button>
